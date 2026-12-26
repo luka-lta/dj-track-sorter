@@ -8,12 +8,17 @@ const SECONDS_PER_MINUTE = 60;
 export type TrackFilter = "all" | "no_genre" | "suggestion" | "duplicate" | "not_in_rekordbox";
 
 export const FILTER_LABELS: Record<TrackFilter, string> = {
-  all: "Alle Tracks",
+  all: "Alle",
   no_genre: "Ohne Genre",
-  suggestion: "Mit Vorschlag",
-  duplicate: "Mögliche Duplikate",
+  suggestion: "Vorschläge",
+  duplicate: "Duplikate",
   not_in_rekordbox: "Nicht in rekordbox",
 };
+
+/** Trenner mit festen Abständen, da die Schrift den Punkt sonst sehr eng setzt */
+export const DOT = "\u00a0\u00a0·\u00a0 ";
+
+export const TRACK_FILTERS = Object.keys(FILTER_LABELS) as TrackFilter[];
 
 export type SortColumn = "track_name" | "date_added" | "bpm" | "key";
 export type SortState = { column: SortColumn; direction: "asc" | "desc" } | null;
@@ -44,7 +49,7 @@ export function openSuggestion(track: ScanTrack, choices: GenreChoices) {
   return effectiveGenre(track, choices) ? null : track.suggestion;
 }
 
-function matchesFilter(track: ScanTrack, filter: TrackFilter, choices: GenreChoices) {
+export function matchesFilter(track: ScanTrack, filter: TrackFilter, choices: GenreChoices) {
   switch (filter) {
     case "all":
       return true;
@@ -59,17 +64,9 @@ function matchesFilter(track: ScanTrack, filter: TrackFilter, choices: GenreChoi
   }
 }
 
-export function filterTracks(
-  tracks: ScanTrack[],
-  search: string,
-  filter: TrackFilter,
-  choices: GenreChoices,
-) {
-  const terms = search.toLowerCase().split(/\s+/).filter(Boolean);
-  return tracks.filter((track) => {
-    const text = `${track.track_name} ${track.title ?? ""} ${track.artist ?? ""}`.toLowerCase();
-    return terms.every((term) => text.includes(term)) && matchesFilter(track, filter, choices);
-  });
+export function matchesSearch(track: ScanTrack, search: string) {
+  const text = `${track.track_name} ${track.title ?? ""} ${track.artist ?? ""}`.toLowerCase();
+  return search.toLowerCase().split(/\s+/).every((term) => text.includes(term));
 }
 
 export function sortTracks(tracks: ScanTrack[], sort: SortState) {
@@ -84,8 +81,30 @@ export function sortTracks(tracks: ScanTrack[], sort: SortState) {
   });
 }
 
+/** Belegt eine Taste. Lag das Genre schon auf einer anderen, tauschen die beiden ihren Platz. */
+export function assignHotkey(hotkeys: string[], index: number, genre: string) {
+  const previousIndex = genre ? hotkeys.indexOf(genre) : -1;
+  const next = previousIndex >= 0 ? hotkeys.with(previousIndex, hotkeys[index]) : hotkeys;
+  return next.with(index, genre);
+}
+
 export function hotkeyGenres(settings: Settings): (string | null)[] {
   const configured = settings.genre_hotkeys;
   if (configured.length === 0) return settings.known_genres.slice(0, HOTKEY_COUNT);
   return configured.map((genre) => (settings.known_genres.includes(genre) ? genre : null));
+}
+
+/** Name des Ordners, in dem eine Datei liegt */
+export function folderName(path: string) {
+  return path.split(/[\\/]/).at(-2) ?? "";
+}
+
+/** Nennt nur die letzten beiden Ordner, der volle Pfad gehört in den Tooltip. */
+export function shortPath(path: string) {
+  const segments = path.split(/[\\/]/).filter(Boolean);
+  return segments.length > 2 ? `…/${segments.slice(-2).join("/")}` : path;
+}
+
+export function trackCount(count: number) {
+  return count === 1 ? "1 Track" : `${count} Tracks`;
 }

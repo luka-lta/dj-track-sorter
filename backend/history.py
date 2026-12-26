@@ -39,11 +39,18 @@ class History:
             runs.append({**run, "entries": entries})
         self._save(runs)
 
-    def get_last_run_summary(self) -> dict | None:
-        runs = self.load_runs()
-        if not runs:
-            return None
-        return {"date": runs[-1]["id"], "track_count": len(runs[-1]["entries"])}
+    def as_export(self) -> list[dict]:
+        """Läufe für die Oberfläche, der neueste zuerst."""
+        return [
+            {
+                "date": run["id"],
+                "tracks": [
+                    {"track_name": entry["track_name"], "genre": Path(entry["target_path"]).parent.name}
+                    for entry in run["entries"]
+                ],
+            }
+            for run in reversed(self.load_runs())
+        ]
 
     def _save(self, runs: list[dict]) -> None:
         # Erst daneben schreiben, damit ein Abbruch das Protokoll nicht beschädigt.

@@ -23,5 +23,19 @@ mac:
   category: public.app-category.music
   hardenedRuntime: true
   gatekeeperAssess: false
+dmg:
+  title: DJ Track Sorter
+  background: build/dmg-background.png
+  window:
+    width: 600
+    height: 400
+  iconSize: 112
+  contents:
+    - x: 160
+      y: 205
+    - x: 440
+      y: 205
+      type: link
+      path: /Applications
 win:
   target: nsis

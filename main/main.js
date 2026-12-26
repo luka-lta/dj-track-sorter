@@ -25,16 +25,40 @@ function sidecarCommand() {
   return { command: 'python3', args: [path.join(__dirname, '..', 'backend', 'main.py')] };
 }
 
+/** Entspricht --background in src/index.css. */
+const WINDOW_BACKGROUND = '#141413';
+
+/** Höhe der Fensterknöpfe unter Windows, entspricht der Kopfzeile der Oberfläche. */
+const TITLE_BAR_HEIGHT = 44;
+
+function titleBarOptions() {
+  if (process.platform === 'darwin') {
+    return { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 } };
+  }
+  return {
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: WINDOW_BACKGROUND, symbolColor: '#ecebe8', height: TITLE_BAR_HEIGHT },
+    autoHideMenuBar: true,
+  };
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
+    minWidth: 1000,
+    minHeight: 600,
+    show: false,
+    backgroundColor: WINDOW_BACKGROUND,
+    ...titleBarOptions(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
+  // Erst zeigen, wenn die Oberfläche steht, damit kein leeres Fenster aufblitzt.
+  mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer-dist', 'index.html'));
 }
 
@@ -46,6 +70,7 @@ function startSidecar() {
   if (!sidecar) {
     const { command, args } = sidecarCommand();
     sidecar = new Sidecar(command, args);
+    sidecar.on('progress', (progress) => sendToRenderer('dj:progress', progress));
     sidecar.on('crash', (code) => sendToRenderer('dj:sidecar-crash', code));
   }
   sidecar.start(settingsPath);

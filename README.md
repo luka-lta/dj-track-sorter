@@ -7,31 +7,33 @@ werden dabei direkt in rekordbox aktualisiert, sodass kein Track neu verknüpft 
 
 1. Neue Tracks im Neu-Ordner ablegen und in rekordbox importieren.
 2. rekordbox beenden. Die App schreibt nur, wenn rekordbox nicht läuft.
-3. In der App reinhören, Genres vergeben und die Vorschau prüfen.
-4. Ausführen. Jeder Track landet in `<DJ-Root>/<Genre>/`.
+3. In der App reinhören, Genres vergeben und „Einsortieren“ prüfen.
+4. Einsortieren. Jeder Track landet in `<DJ-Root>/<Genre>/`.
 
 Die Genres stammen aus der MyTag-Kategorie `Genre` in rekordbox.
 
 ## Funktionen
 
-- **Player** mit der Waveform aus rekordbox
+- **Eingang** mit Cover, BPM, Key und der Waveform aus rekordbox
+- **Genre per Taste**, Menü oder Ziehen auf die Seitenleiste, auch für mehrere Tracks zugleich
 - **Vorschläge** anhand bereits getaggter Tracks desselben Artists oder Labels
 - **Duplikat-Hinweis**, wenn ein Track unter anderem Namen oder in anderem Format schon existiert
-- **Suche, Filter und Genre für mehrere Tracks** auf einmal
-- **Rückgängig** für die letzten 20 Läufe
-- **DRY RUN** in den Einstellungen simuliert einen Lauf, ohne etwas zu ändern
+- **Verlauf**: Die letzten 20 Durchgänge lassen sich nacheinander zurücknehmen
+- **Probelauf** in den Einstellungen simuliert das Einsortieren, ohne etwas zu ändern
 
 ## Tasten
 
 | Taste | Aktion |
 |---|---|
-| `↑` / `↓` | Vorheriger / nächster Track, spielt bei laufender Wiedergabe direkt weiter |
+| `↑` / `↓` | Track wechseln, spielt bei laufender Wiedergabe direkt weiter. Mit Umschalt mehrere auswählen |
 | Leertaste | Play / Pause |
 | `←` / `→` | 10 Sekunden spulen |
-| `1`–`9` | Genre setzen, Belegung in den Einstellungen |
+| `1`–`9` | Genre setzen und weiter zum nächsten Track, Belegung in den Einstellungen |
+| Enter | Vorschlag übernehmen oder Genre-Menü öffnen |
 | `0` | Genre-Auswahl zurücksetzen |
-| `x` | Track markieren oder abwählen |
-| `/` | Suche |
+| `x` | Track beim Einsortieren auslassen |
+| `/` oder `Cmd`/`Strg` + `F` | Suche |
+| `Cmd`/`Strg` + Enter | Einsortieren prüfen |
 
 ## Backups
 

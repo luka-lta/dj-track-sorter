@@ -1,281 +1,189 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Database, Unplug } from "lucide-react";
 import { toast } from "sonner";
-import { AppHeader } from "@/components/AppHeader";
-import { Badge } from "@/components/ui/badge";
+import { Deck } from "@/components/Deck";
+import { HistoryView } from "@/components/HistoryView";
+import { InboxSkeleton, InboxView } from "@/components/inbox/InboxView";
+import { Message } from "@/components/Message";
+import { ReviewSheet, type Review } from "@/components/ReviewSheet";
+import { SettingsView } from "@/components/settings/SettingsView";
+import { WelcomeView } from "@/components/settings/WelcomeView";
+import { Sidebar, type GenreEntry, type View } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
-import { ErrorView } from "@/components/screens/ErrorView";
-import { TrackList } from "@/components/screens/TrackList";
-import { TrackListSkeleton } from "@/components/screens/TrackListSkeleton";
-import { ConfirmDialog } from "@/components/screens/ConfirmDialog";
-import { LogPanel } from "@/components/screens/LogPanel";
-import { UndoDialog } from "@/components/screens/UndoDialog";
-import { SettingsDialog } from "@/components/screens/SettingsDialog";
-import { hotkeyGenres } from "@/lib/tracks";
-import type {
-  ExecuteResult,
-  GenreChoices,
-  PlanItem,
-  ScanResult,
-  Settings,
-} from "@/types/dj-api";
+import { useLibrary, type Library } from "@/hooks/use-library";
+import { usePlayer } from "@/hooks/use-player";
+import { useRekordboxStatus } from "@/hooks/use-rekordbox-status";
+import { displayTitle, effectiveGenre, hotkeyGenres } from "@/lib/tracks";
+import type { ScanTrack } from "@/types/dj-api";
 
-const LOAD_TOAST_ID = "load-tracks";
-
-type Screen =
-  | { name: "loading" }
-  | { name: "error"; message: string; canRetry: boolean }
-  | { name: "trackList" }
-  | { name: "confirm"; plan: PlanItem[]; genreChoices: GenreChoices; selectedTracks: string[] }
-  | { name: "log"; results: ExecuteResult[]; canUndo: boolean };
+function useGenreEntries({ settings, scan, choices, held }: Library): GenreEntry[] {
+  return useMemo(() => {
+    if (!settings) return [];
+    const counts = new Map<string, number>();
+    for (const track of scan?.tracks ?? []) {
+      const genre = effectiveGenre(track, choices);
+      if (genre && !held.has(track.track_name)) counts.set(genre, (counts.get(genre) ?? 0) + 1);
+    }
+    const hotkeys = hotkeyGenres(settings);
+    const entries = settings.known_genres.map((name) => ({
+      name,
+      count: counts.get(name) ?? 0,
+      hotkey: hotkeys.indexOf(name) + 1 || null,
+    }));
+    // Belegte Tasten stehen in ihrer Reihenfolge oben, der Rest bleibt alphabetisch.
+    return entries.sort((a, b) => (a.hotkey ?? Infinity) - (b.hotkey ?? Infinity) || a.name.localeCompare(b.name));
+  }, [settings, scan, choices, held]);
+}
 
 export function App() {
-  const [settings, setSettings] = useState<Settings | null>(null);
-  const [scanResult, setScanResult] = useState<ScanResult | null>(null);
-  const [screen, setScreen] = useState<Screen>({ name: "loading" });
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [crashed, setCrashed] = useState(false);
-  const [choices, setChoices] = useState<GenreChoices>({});
-  // Abgewählte statt ausgewählte Tracks merken: neu hinzukommende Tracks sind damit automatisch dabei.
-  const [deselected, setDeselected] = useState<ReadonlySet<string>>(new Set());
-  const [isRunning, setIsRunning] = useState(false);
-  const isRunningRef = useRef(false);
-
-  function updateRunning(running: boolean) {
-    isRunningRef.current = running;
-    setIsRunning(running);
-  }
-
-  function applyScan(result: ScanResult) {
-    const names = new Set(result.tracks.map((track) => track.track_name));
-    setScanResult(result);
-    setChoices((prev) => Object.fromEntries(Object.entries(prev).filter(([name]) => names.has(name))));
-    setDeselected((prev) => new Set([...prev].filter((name) => names.has(name))));
-  }
-
-  async function refresh() {
-    // Während eines Laufs ändert die App den Ordner selbst, danach wird ohnehin neu gescannt.
-    if (isRunningRef.current) return;
-    try {
-      applyScan(await window.djApi.scan());
-    } catch (err) {
-      console.error("Hintergrund-Scan fehlgeschlagen", err);
-    }
-  }
+  const library = useLibrary();
+  const player = usePlayer();
+  const isRekordboxRunning = useRekordboxStatus(library.isBusy);
+  const genres = useGenreEntries(library);
+  const [view, setView] = useState<View>("inbox");
+  const [genreFilter, setGenreFilter] = useState<string | null>(null);
+  const [activeTrack, setActiveTrack] = useState<ScanTrack | null>(null);
+  const [pulse, setPulse] = useState<{ genre: string; key: number } | null>(null);
+  const [review, setReview] = useState<Review | null>(null);
+  const [hasCrashed, setHasCrashed] = useState(false);
 
   useEffect(() => {
-    window.djApi.onSidecarCrash(() => setCrashed(true));
-    const unsubscribeFolder = window.djApi.onFolderChanged(refresh);
-    const unsubscribeUpdate = window.djApi.onUpdateReady((version) =>
+    window.djApi.onSidecarCrash(() => setHasCrashed(true));
+    return window.djApi.onUpdateReady((version) =>
       toast.info(`Version ${version} ist bereit`, {
         duration: Infinity,
         action: { label: "Neu starten", onClick: () => window.djApi.installUpdate() },
       }),
     );
-    return () => {
-      unsubscribeFolder();
-      unsubscribeUpdate();
-    };
-  }, []);
-
-  async function load() {
-    setScreen({ name: "loading" });
-    toast.loading("Lade Tracks & Tags...", { id: LOAD_TOAST_ID });
-
-    let loadedSettings: Settings;
-    try {
-      loadedSettings = await window.djApi.getSettings();
-    } catch (err) {
-      const message = "Fehler beim Laden der Einstellungen: " + (err as Error).message;
-      toast.error(message, { id: LOAD_TOAST_ID });
-      setScreen({ name: "error", message, canRetry: true });
-      return;
-    }
-
-    // Automatischer Sync beim Start — Fehlschlag blockiert den Flow nicht,
-    // der anschließende scan()-Aufruf zeigt einen echten DB-Fehler ohnehin an.
-    try {
-      const { known_genres } = await window.djApi.syncGenres();
-      loadedSettings = { ...loadedSettings, known_genres };
-    } catch {
-      // Bleibt bei den zuletzt gespeicherten known_genres, kein Abbruch.
-    }
-
-    let result: ScanResult;
-    try {
-      result = await window.djApi.scan();
-    } catch (err) {
-      const message = "Fehler beim Scannen: " + (err as Error).message;
-      toast.error(message, { id: LOAD_TOAST_ID });
-      setScreen({ name: "error", message, canRetry: true });
-      return;
-    }
-
-    toast.success("Tracks & Tags geladen", { id: LOAD_TOAST_ID });
-    setSettings(loadedSettings);
-    applyScan(result);
-    setScreen({ name: "trackList" });
-  }
-
-  useEffect(() => {
-    load();
   }, []);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [screen.name]);
-
-  async function syncNow() {
-    try {
-      const { known_genres } = await window.djApi.syncGenres();
-      setSettings((prev) => (prev ? { ...prev, known_genres } : prev));
-      toast.success("Genres synchronisiert");
-    } catch (err) {
-      const message = "Fehler beim Synchronisieren: " + (err as Error).message;
-      toast.error(message);
-      setScreen({ name: "error", message, canRetry: true });
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "," || !(event.metaKey || event.ctrlKey)) return;
+      event.preventDefault();
+      setView("settings");
     }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  function changeView(next: View) {
+    setView(next);
+    setGenreFilter(null);
   }
 
-  async function handleSubmit() {
-    if (!scanResult) return;
-    const genreChoices = choices;
-    const selectedTracks = scanResult.tracks
-      .map((track) => track.track_name)
-      .filter((name) => !deselected.has(name));
-    let plan: PlanItem[];
-    try {
-      ({ plan } = await window.djApi.plan({ genreChoices, selectedTracks }));
-    } catch (err) {
-      toast.error("Fehler bei der Vorschau: " + (err as Error).message);
-      return;
-    }
-    setScreen({ name: "confirm", plan, genreChoices, selectedTracks });
+  function assign(entries: [ScanTrack, string | null][]) {
+    library.assign(entries);
+    const genre = entries[0]?.[1];
+    if (genre) setPulse((prev) => ({ genre, key: (prev?.key ?? 0) + 1 }));
   }
 
-  async function handleConfirm(genreChoices: GenreChoices, selectedTracks: string[]) {
-    updateRunning(true);
-    try {
-      const { results } = await window.djApi.execute({ genreChoices, selectedTracks });
-      setScreen({ name: "log", results, canUndo: results.some((result) => result.status === "moved") });
-    } catch (err) {
-      // In der Vorschau bleiben, damit die Auswahl nach dem Beheben des Fehlers noch da ist.
-      toast.error("Fehler beim Ausführen: " + (err as Error).message);
-    } finally {
-      updateRunning(false);
-    }
-    await refresh();
-  }
-
-  async function handleUndo() {
-    updateRunning(true);
-    try {
-      const { results } = await window.djApi.undo();
-      setScreen({ name: "log", results, canUndo: false });
-    } catch (err) {
-      toast.error("Fehler beim Rückgängigmachen: " + (err as Error).message);
-    } finally {
-      updateRunning(false);
-    }
-    await refresh();
-  }
-
-  async function handleSaveSettings(newSettings: Settings) {
-    try {
-      await window.djApi.saveSettings(newSettings);
-      toast.success("Einstellungen gespeichert");
-    } catch (err) {
-      toast.error("Fehler beim Speichern: " + (err as Error).message);
-      return;
-    }
-    setSettingsOpen(false);
-    await load();
-  }
-
-  if (crashed) {
+  if (hasCrashed) {
     return (
-      <div className="max-w-3xl mx-auto px-6 py-8">
-        <p className="text-destructive text-sm">
-          Backend-Prozess abgestürzt. Bitte App neu starten.
-        </p>
-      </div>
+      <Message
+        icon={<Unplug />}
+        title="Die Verbindung zu rekordbox ist abgebrochen"
+        actions={<Button onClick={() => window.djApi.restartApp()}>App neu starten</Button>}
+      >
+        Ein Hintergrundprozess wurde unerwartet beendet. Bereits einsortierte Tracks sind sicher gespeichert.
+      </Message>
     );
   }
 
+  const { phase, settings, scan, choices, held } = library;
+
+  if (phase.name === "error") {
+    return (
+      <Message
+        icon={<Database />}
+        title="rekordbox lässt sich nicht lesen"
+        actions={<Button onClick={library.load}>Erneut versuchen</Button>}
+      >
+        <p>Prüfe, ob rekordbox 6 oder 7 auf diesem Rechner installiert ist und schon einmal gestartet wurde.</p>
+        <p className="mt-3 text-xs">{phase.message}</p>
+      </Message>
+    );
+  }
+
+  if (phase.name === "ready" && settings && !settings.setup_done) {
+    return <WelcomeView settings={settings} onChange={library.updateSettings} />;
+  }
+
+  const tracks = scan?.tracks ?? [];
+  const ready = tracks.filter((track) => effectiveGenre(track, choices) && !held.has(track.track_name));
+
+  async function openReview() {
+    try {
+      const selectedTracks = tracks.map((track) => track.track_name).filter((name) => !held.has(name));
+      const { plan } = await window.djApi.plan({ genreChoices: choices, selectedTracks });
+      setReview({ plan, titles: new Map(tracks.map((track) => [track.track_name, displayTitle(track)])) });
+    } catch (err) {
+      toast.error("Vorschau nicht verfügbar", { description: (err as Error).message });
+    }
+  }
+
+  function dropTracks(genre: string, names: string[]) {
+    assign(tracks.filter((track) => names.includes(track.track_name)).map((track) => [track, genre]));
+  }
+
   return (
-    <div className="max-w-6xl mx-auto px-6 py-6">
-      {screen.name === "loading" && (
-        <>
-          <AppHeader title="Neue Tracks" />
-          <TrackListSkeleton />
-        </>
-      )}
-
-      {screen.name === "error" && (
-        <>
-          <AppHeader title="Neue Tracks">
-            <Button variant="outline" onClick={syncNow}>
-              Sync
-            </Button>
-            <Button variant="outline" onClick={() => setSettingsOpen(true)}>
-              Einstellungen
-            </Button>
-          </AppHeader>
-          <ErrorView message={screen.message} onRetry={screen.canRetry ? load : undefined} />
-        </>
-      )}
-
-      {screen.name === "trackList" && settings && scanResult && (
-        <>
-          <AppHeader
-            title="Neue Tracks"
-            badge={<Badge variant="secondary">{scanResult.tracks.length} Tracks</Badge>}
-          >
-            {scanResult.last_run && <UndoDialog lastRun={scanResult.last_run} onUndo={handleUndo} />}
-            <Button variant="outline" onClick={syncNow}>
-              Sync
-            </Button>
-            <Button variant="outline" onClick={() => setSettingsOpen(true)}>
-              Einstellungen
-            </Button>
-          </AppHeader>
-          <TrackList
-            tracks={scanResult.tracks}
-            knownGenres={settings.known_genres}
-            hotkeys={hotkeyGenres(settings)}
-            neuDirMissing={scanResult.neu_dir_missing}
+    <div className="grid h-full grid-cols-[13.5rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
+      <Sidebar
+        view={view}
+        genreFilter={genreFilter}
+        inboxCount={tracks.length}
+        genres={genres}
+        pulse={pulse}
+        isRekordboxRunning={isRekordboxRunning}
+        onViewChange={changeView}
+        onGenreFilterChange={(genre) => {
+          setView("inbox");
+          setGenreFilter(genre);
+        }}
+        onDropTracks={dropTracks}
+      />
+      <main className="flex min-h-0 flex-col">
+        {(phase.name === "loading" || !settings) && <InboxSkeleton />}
+        {phase.name === "ready" && settings && view === "inbox" && (
+          <InboxView
+            tracks={tracks}
+            settings={settings}
+            isFolderMissing={scan?.neu_dir_missing ?? false}
             choices={choices}
-            deselected={deselected}
-            onChoicesChange={setChoices}
-            onDeselectedChange={setDeselected}
-            onSubmit={handleSubmit}
+            held={held}
+            genreFilter={genreFilter}
+            player={player}
+            readyCount={ready.length}
+            onAssign={assign}
+            onRestoreChoices={library.setChoices}
+            onHeldChange={library.setHeld}
+            onActiveChange={setActiveTrack}
+            onReview={openReview}
+            onOpenSettings={() => changeView("settings")}
           />
-        </>
-      )}
-
-      {screen.name === "confirm" && (
-        <ConfirmDialog
-          plan={screen.plan}
+        )}
+        {phase.name === "ready" && view === "history" && (
+          <HistoryView isRekordboxRunning={isRekordboxRunning === true} onUndo={library.undo} />
+        )}
+        {phase.name === "ready" && settings && view === "settings" && (
+          <SettingsView settings={settings} onChange={library.updateSettings} onSyncGenres={library.syncGenres} />
+        )}
+      </main>
+      {tracks.length > 0 && <Deck player={player} preview={activeTrack} />}
+      {review && (
+        <ReviewSheet
+          review={review}
           isDryRun={settings?.dry_run ?? false}
-          isRunning={isRunning}
-          onConfirm={() => handleConfirm(screen.genreChoices, screen.selectedTracks)}
-          onCancel={() => setScreen({ name: "trackList" })}
-        />
-      )}
-
-      {screen.name === "log" && (
-        <LogPanel results={screen.results} onRestart={load}>
-          {screen.canUndo && scanResult?.last_run && (
-            <UndoDialog lastRun={scanResult.last_run} onUndo={handleUndo} />
-          )}
-        </LogPanel>
-      )}
-
-      {settings && (
-        <SettingsDialog
-          open={settingsOpen}
-          settings={settings}
-          onOpenChange={setSettingsOpen}
-          onSave={handleSaveSettings}
+          isRekordboxRunning={isRekordboxRunning === true}
+          onExecute={(selectedTracks) => {
+            player.stop();
+            return library.execute(selectedTracks);
+          }}
+          onShowHistory={() => {
+            setReview(null);
+            changeView("history");
+          }}
+          onClose={() => setReview(null)}
         />
       )}
     </div>
