@@ -9,6 +9,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { HOTKEY_COUNT, hotkeyGenres } from "@/lib/tracks";
 import type { Settings } from "@/types/dj-api";
 
 function FolderRow({
@@ -36,6 +44,55 @@ function FolderRow({
         Ändern
       </Button>
     </div>
+  );
+}
+
+const NO_GENRE_VALUE = "__none__";
+
+function HotkeyGrid({
+  settings,
+  onChange,
+}: {
+  settings: Settings;
+  onChange: (hotkeys: string[]) => void;
+}) {
+  const current = hotkeyGenres(settings);
+  const hotkeys = Array.from({ length: HOTKEY_COUNT }, (_, i) => current[i] ?? "");
+
+  return (
+    <fieldset className="rounded-lg border border-border bg-card p-3">
+      <legend className="sr-only">Tastenkürzel für Genres</legend>
+      <p className="mb-2 text-sm">Tasten für Genres</p>
+      <div className="grid grid-cols-3 gap-2">
+        {hotkeys.map((genre, index) => (
+          <div key={index} className="flex min-w-0 items-center gap-2">
+            <span className="w-3 text-sm text-muted-foreground">{index + 1}</span>
+            <Select
+              value={genre || NO_GENRE_VALUE}
+              onValueChange={(value) =>
+                onChange(hotkeys.with(index, value === NO_GENRE_VALUE ? "" : value))
+              }
+            >
+              <SelectTrigger
+                size="sm"
+                className="w-full min-w-0"
+                aria-label={`Genre für Taste ${index + 1}`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_GENRE_VALUE}>Keins</SelectItem>
+                {settings.known_genres.map((known) => (
+                  <SelectItem key={known} value={known}>
+                    {known}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -86,7 +143,7 @@ export function SettingsDialog({
         <DialogHeader>
           <DialogTitle>Einstellungen</DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2">
           <FolderRow
             label="Neu-Ordner"
             value={state.neu_dir}
@@ -105,6 +162,10 @@ export function SettingsDialog({
               Jetzt synchronisieren
             </Button>
           </div>
+          <HotkeyGrid
+            settings={state}
+            onChange={(genre_hotkeys) => setState((prev) => ({ ...prev, genre_hotkeys }))}
+          />
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3">
             <Label htmlFor="dry-run" className="text-sm">
               DRY RUN (nichts schreiben, nur simulieren)

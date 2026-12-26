@@ -3,6 +3,18 @@ export interface Settings {
   dj_root: string;
   dry_run: boolean;
   known_genres: string[];
+  /** Genres für die Tasten 1 bis 9. Leer bedeutet: die ersten neun bekannten Genres. */
+  genre_hotkeys: string[];
+}
+
+export interface GenreSuggestion {
+  genre: string;
+  reason: string;
+}
+
+export interface LastRun {
+  date: string;
+  track_count: number;
 }
 
 export interface ScanTrack {
@@ -11,11 +23,23 @@ export interface ScanTrack {
   found_in_rekordbox: boolean;
   detected_genre: string | null;
   date_added: string;
+  content_id: string | null;
+  title: string | null;
+  artist: string | null;
+  bpm: number | null;
+  key: string | null;
+  /** Länge in Sekunden */
+  duration: number | null;
+  artwork_path: string | null;
+  suggestion: GenreSuggestion | null;
+  /** Pfade bereits vorhandener Dateien desselben Tracks */
+  duplicates: string[];
 }
 
 export interface ScanResult {
   tracks: ScanTrack[];
   neu_dir_missing: boolean;
+  last_run: LastRun | null;
 }
 
 export type PlanSource = "mytag" | "user" | "skip";
@@ -31,11 +55,12 @@ export interface PlanItem {
   warnings: string[];
 }
 
-export type ExecuteStatus = "moved" | "skipped" | "dry_run";
+export type ExecuteStatus = "moved" | "skipped" | "dry_run" | "failed" | "restored";
 
 export interface ExecuteResult {
   track_name: string;
   status: ExecuteStatus;
+  error?: string;
 }
 
 export type GenreChoices = Record<string, string>;
@@ -51,9 +76,15 @@ export interface DjApi {
   scan(): Promise<ScanResult>;
   plan(params: PlanParams): Promise<{ plan: PlanItem[] }>;
   execute(params: PlanParams): Promise<{ results: ExecuteResult[] }>;
+  undo(): Promise<{ results: ExecuteResult[] }>;
+  /** Höhen von 0 bis 31 oder null, wenn rekordbox den Track nicht analysiert hat */
+  getWaveform(contentId: string): Promise<{ waveform: number[] | null }>;
+  installUpdate(): Promise<void>;
   syncGenres(): Promise<{ known_genres: string[] }>;
   pickFolder(): Promise<string | null>;
   onSidecarCrash(callback: (code: number) => void): void;
+  onFolderChanged(callback: () => void): () => void;
+  onUpdateReady(callback: (version: string) => void): () => void;
 }
 
 declare global {

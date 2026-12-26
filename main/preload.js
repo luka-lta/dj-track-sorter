@@ -1,13 +1,34 @@
 // main/preload.js
 const { contextBridge, ipcRenderer } = require('electron');
 
+/** Entfernt den technischen Vorspann, den Electron vor Fehlermeldungen aus dem Main-Prozess setzt. */
+async function invoke(channel, ...args) {
+  try {
+    return await ipcRenderer.invoke(channel, ...args);
+  } catch (err) {
+    throw new Error(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+  }
+}
+
+/** Registriert einen Listener und liefert die Funktion zum Abmelden. */
+function subscribe(channel, callback) {
+  const listener = (_e, payload) => callback(payload);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
 contextBridge.exposeInMainWorld('djApi', {
-  getSettings: () => ipcRenderer.invoke('dj:get-settings'),
-  saveSettings: (settings) => ipcRenderer.invoke('dj:save-settings', settings),
-  scan: () => ipcRenderer.invoke('dj:scan'),
-  plan: (params) => ipcRenderer.invoke('dj:plan', params),
-  execute: (params) => ipcRenderer.invoke('dj:execute', params),
-  syncGenres: () => ipcRenderer.invoke('dj:sync-genres'),
-  pickFolder: () => ipcRenderer.invoke('dj:pick-folder'),
+  getSettings: () => invoke('dj:get-settings'),
+  saveSettings: (settings) => invoke('dj:save-settings', settings),
+  scan: () => invoke('dj:scan'),
+  plan: (params) => invoke('dj:plan', params),
+  execute: (params) => invoke('dj:execute', params),
+  undo: () => invoke('dj:undo'),
+  getWaveform: (contentId) => invoke('dj:get-waveform', contentId),
+  installUpdate: () => invoke('dj:install-update'),
+  syncGenres: () => invoke('dj:sync-genres'),
+  pickFolder: () => invoke('dj:pick-folder'),
   onSidecarCrash: (callback) => ipcRenderer.on('dj:sidecar-crash', (_e, code) => callback(code)),
+  onFolderChanged: (callback) => subscribe('dj:folder-changed', callback),
+  onUpdateReady: (callback) => subscribe('dj:update-ready', callback),
 });

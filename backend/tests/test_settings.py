@@ -17,6 +17,7 @@ def test_save_then_load_roundtrips(tmp_path):
         "dj_root": "/tmp/DJ",
         "known_genres": ["Hardtechno", "Schranz", "Techno"],
         "dry_run": False,
+        "genre_hotkeys": ["Schranz"],
     }
     save_settings(path, custom)
     assert load_settings(path) == custom

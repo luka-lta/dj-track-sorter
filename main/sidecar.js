@@ -3,7 +3,7 @@ const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
 const readline = require('readline');
 
-/** Zeitlimit für eine einzelne Sidecar-Anfrage in Millisekunden (30 Sekunden). */
+/** Standard-Zeitlimit für eine einzelne Sidecar-Anfrage in Millisekunden (30 Sekunden). */
 const REQUEST_TIMEOUT_MS = 30 * 1000;
 
 class Sidecar extends EventEmitter {
@@ -66,13 +66,13 @@ class Sidecar extends EventEmitter {
     }
   }
 
-  send(cmd, params = {}) {
+  send(cmd, params = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
       const timeoutId = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`Sidecar-Anfrage "${cmd}" hat das Zeitlimit überschritten`));
-      }, REQUEST_TIMEOUT_MS);
+      }, timeoutMs);
       this.pending.set(id, { resolve, reject, timeoutId });
       this.process.stdin.write(JSON.stringify({ id, cmd, params }) + '\n');
     });

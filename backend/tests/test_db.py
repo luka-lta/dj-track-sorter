@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from db import load_genre_mytags
+from db import backup_db, load_genre_mytags
 
 
 def make_db(categories: dict[str, list[str]]):
@@ -35,3 +35,20 @@ def test_load_genre_mytags_returns_empty_list_when_category_missing():
 def test_load_genre_mytags_returns_empty_list_when_category_has_no_children():
     db = make_db({"Genre": []})
     assert load_genre_mytags(db) == []
+
+
+def test_backup_db_includes_wal_file(tmp_path):
+    db_dir = tmp_path / "rekordbox"
+    db_dir.mkdir()
+    (db_dir / "master.db").write_bytes(b"db")
+    (db_dir / "master.db-wal").write_bytes(b"wal")
+
+    backup = backup_db(db_dir, tmp_path / "backups")
+
+    assert sorted(p.name for p in backup.iterdir()) == ["master.db", "master.db-wal"]
+
+
+def test_backup_db_removes_oldest_backups(tmp_path):
+    backups = [backup_db(tmp_path, tmp_path / "backups", max_backups=2) for _ in range(3)]
+
+    assert [b.exists() for b in backups] == [False, True, True]

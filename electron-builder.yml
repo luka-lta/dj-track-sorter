@@ -9,8 +9,17 @@ files:
 extraResources:
   - from: resources/sidecar
     to: sidecar
+# Ohne Leerzeichen, da GitHub sie in Dateinamen ersetzt und der Auto-Updater die Datei sonst nicht findet.
+artifactName: DJ-Track-Sorter-${version}-${arch}.${ext}
+publish:
+  provider: github
+  owner: luka-lta
+  repo: dj-track-sorter
 mac:
-  target: dmg
+  # Der Auto-Updater benötigt unter macOS das zip-Archiv.
+  target:
+    - dmg
+    - zip
   category: public.app-category.music
   hardenedRuntime: true
   gatekeeperAssess: false
