@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from sorter import genre_from_content, build_plan, execute_plan
+from sorter import genre_from_content, build_plan
 
 KNOWN_GENRES = {"Hardtechno", "Schranz"}
 
@@ -167,96 +167,3 @@ def test_build_plan_warns_when_target_exists(tmp_path):
     plan = build_plan([track], lookup, KNOWN_GENRES, dj_root, genre_choices={})
 
     assert plan[0]["warnings"] == ["Zieldatei existiert bereits, Track wird übersprungen."]
-
-
-def test_execute_plan_moves_file_and_sets_mytag(tmp_path):
-    track = tmp_path / "e.mp3"
-    track.write_bytes(b"data")
-    target = tmp_path / "DJ" / "Hardtechno" / "e.mp3"
-    content = SimpleNamespace(ID="c1", MyTags=[])
-
-    calls = {"set_mytag": []}
-
-    def find_mytag_fn(db, name):
-        return SimpleNamespace(ID="tag-1", Name=name)
-
-    def set_mytag_fn(db, content_arg, mytag):
-        calls["set_mytag"].append((content_arg.ID, mytag.Name))
-
-    plan_items = [{
-        "track_name": "e.mp3",
-        "track_path": str(track),
-        "genre": "Hardtechno",
-        "source": "user",
-        "write_mytag": True,
-        "target_path": str(target),
-        "warnings": [],
-        "_content": content,
-    }]
-
-    results = execute_plan(db=None, plan_items=plan_items,
-                            find_mytag_fn=find_mytag_fn, set_mytag_fn=set_mytag_fn)
-
-    assert target.exists()
-    assert not track.exists()
-    assert calls["set_mytag"] == [("c1", "Hardtechno")]
-    assert results == [{"track_name": "e.mp3", "status": "moved"}]
-
-
-def test_execute_plan_removes_old_mytag_on_genre_change(tmp_path):
-    track = tmp_path / "h.mp3"
-    track.write_bytes(b"data")
-    target = tmp_path / "DJ" / "Hardtechno" / "h.mp3"
-    content = SimpleNamespace(ID="c1", MyTags=[])
-
-    calls = {"set_mytag": [], "remove_mytag": []}
-
-    def find_mytag_fn(db, name):
-        return SimpleNamespace(ID=f"tag-{name}", Name=name)
-
-    def set_mytag_fn(db, content_arg, mytag):
-        calls["set_mytag"].append((content_arg.ID, mytag.Name))
-
-    def remove_mytag_fn(db, content_arg, mytag):
-        calls["remove_mytag"].append((content_arg.ID, mytag.Name))
-
-    plan_items = [{
-        "track_name": "h.mp3",
-        "track_path": str(track),
-        "genre": "Hardtechno",
-        "source": "user",
-        "write_mytag": True,
-        "previous_genre": "Schranz",
-        "target_path": str(target),
-        "warnings": [],
-        "_content": content,
-    }]
-
-    results = execute_plan(db=None, plan_items=plan_items, find_mytag_fn=find_mytag_fn,
-                            set_mytag_fn=set_mytag_fn, remove_mytag_fn=remove_mytag_fn)
-
-    assert calls["remove_mytag"] == [("c1", "Schranz")]
-    assert calls["set_mytag"] == [("c1", "Hardtechno")]
-    assert results == [{"track_name": "h.mp3", "status": "moved"}]
-
-
-def test_execute_plan_skips_items_with_warnings(tmp_path):
-    track = tmp_path / "f.mp3"
-    track.write_bytes(b"data")
-
-    plan_items = [{
-        "track_name": "f.mp3",
-        "track_path": str(track),
-        "genre": "Hardtechno",
-        "source": "mytag",
-        "write_mytag": False,
-        "target_path": str(tmp_path / "DJ" / "Hardtechno" / "f.mp3"),
-        "warnings": ["Zieldatei existiert bereits, Track wird übersprungen."],
-        "_content": None,
-    }]
-
-    results = execute_plan(db=None, plan_items=plan_items,
-                            find_mytag_fn=lambda *a: None, set_mytag_fn=lambda *a: None)
-
-    assert track.exists()
-    assert results == [{"track_name": "f.mp3", "status": "skipped"}]

@@ -3,9 +3,19 @@ const { app, BrowserWindow } = require('electron');
 const path = require('path');
 const { Sidecar } = require('./sidecar');
 const { registerIpcHandlers } = require('./ipc-handlers');
+const { FolderWatcher } = require('./folder-watcher');
+const { setupUpdater } = require('./updater');
 
 let mainWindow;
 let sidecar;
+
+/** Das Fenster kann bereits geschlossen sein, wenn Hintergrundprozesse sich melden. */
+function sendToRenderer(channel, payload) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send(channel, payload);
+}
+
+const folderWatcher = new FolderWatcher(() => sendToRenderer('dj:folder-changed'));
 
 function sidecarCommand() {
   if (app.isPackaged) {
@@ -17,8 +27,8 @@ function sidecarCommand() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1000,
-    height: 700,
+    width: 1200,
+    height: 800,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -36,17 +46,16 @@ function startSidecar() {
   if (!sidecar) {
     const { command, args } = sidecarCommand();
     sidecar = new Sidecar(command, args);
-    sidecar.on('crash', (code) => {
-      if (mainWindow) mainWindow.webContents.send('dj:sidecar-crash', code);
-    });
+    sidecar.on('crash', (code) => sendToRenderer('dj:sidecar-crash', code));
   }
   sidecar.start(settingsPath);
 }
 
 app.whenReady().then(() => {
   startSidecar();
-  registerIpcHandlers(sidecar);
+  registerIpcHandlers(sidecar, folderWatcher);
   createWindow();
+  setupUpdater(sendToRenderer);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

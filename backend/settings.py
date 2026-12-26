@@ -8,6 +8,8 @@ DEFAULT_SETTINGS: dict = {
     "dj_root": str(Path.home() / "Music" / "DJ"),
     "known_genres": ["Hardtechno", "Schranz"],
     "dry_run": True,
+    # Genres für die Tasten 1 bis 9. Leer bedeutet: die ersten neun bekannten Genres.
+    "genre_hotkeys": [],
 }
 
 

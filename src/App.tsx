@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppHeader } from "@/components/AppHeader";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +8,9 @@ import { TrackList } from "@/components/screens/TrackList";
 import { TrackListSkeleton } from "@/components/screens/TrackListSkeleton";
 import { ConfirmDialog } from "@/components/screens/ConfirmDialog";
 import { LogPanel } from "@/components/screens/LogPanel";
+import { UndoDialog } from "@/components/screens/UndoDialog";
 import { SettingsDialog } from "@/components/screens/SettingsDialog";
+import { hotkeyGenres } from "@/lib/tracks";
 import type {
   ExecuteResult,
   GenreChoices,
@@ -24,7 +26,7 @@ type Screen =
   | { name: "error"; message: string; canRetry: boolean }
   | { name: "trackList" }
   | { name: "confirm"; plan: PlanItem[]; genreChoices: GenreChoices; selectedTracks: string[] }
-  | { name: "log"; results: ExecuteResult[] };
+  | { name: "log"; results: ExecuteResult[]; canUndo: boolean };
 
 export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -32,9 +34,47 @@ export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "loading" });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [crashed, setCrashed] = useState(false);
+  const [choices, setChoices] = useState<GenreChoices>({});
+  // Abgewählte statt ausgewählte Tracks merken: neu hinzukommende Tracks sind damit automatisch dabei.
+  const [deselected, setDeselected] = useState<ReadonlySet<string>>(new Set());
+  const [isRunning, setIsRunning] = useState(false);
+  const isRunningRef = useRef(false);
+
+  function updateRunning(running: boolean) {
+    isRunningRef.current = running;
+    setIsRunning(running);
+  }
+
+  function applyScan(result: ScanResult) {
+    const names = new Set(result.tracks.map((track) => track.track_name));
+    setScanResult(result);
+    setChoices((prev) => Object.fromEntries(Object.entries(prev).filter(([name]) => names.has(name))));
+    setDeselected((prev) => new Set([...prev].filter((name) => names.has(name))));
+  }
+
+  async function refresh() {
+    // Während eines Laufs ändert die App den Ordner selbst, danach wird ohnehin neu gescannt.
+    if (isRunningRef.current) return;
+    try {
+      applyScan(await window.djApi.scan());
+    } catch (err) {
+      console.error("Hintergrund-Scan fehlgeschlagen", err);
+    }
+  }
 
   useEffect(() => {
     window.djApi.onSidecarCrash(() => setCrashed(true));
+    const unsubscribeFolder = window.djApi.onFolderChanged(refresh);
+    const unsubscribeUpdate = window.djApi.onUpdateReady((version) =>
+      toast.info(`Version ${version} ist bereit`, {
+        duration: Infinity,
+        action: { label: "Neu starten", onClick: () => window.djApi.installUpdate() },
+      }),
+    );
+    return () => {
+      unsubscribeFolder();
+      unsubscribeUpdate();
+    };
   }, []);
 
   async function load() {
@@ -72,13 +112,17 @@ export function App() {
 
     toast.success("Tracks & Tags geladen", { id: LOAD_TOAST_ID });
     setSettings(loadedSettings);
-    setScanResult(result);
+    applyScan(result);
     setScreen({ name: "trackList" });
   }
 
   useEffect(() => {
     load();
   }, []);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [screen.name]);
 
   async function syncNow() {
     try {
@@ -92,28 +136,47 @@ export function App() {
     }
   }
 
-  async function handleSubmit(genreChoices: GenreChoices, selectedTracks: string[]) {
+  async function handleSubmit() {
+    if (!scanResult) return;
+    const genreChoices = choices;
+    const selectedTracks = scanResult.tracks
+      .map((track) => track.track_name)
+      .filter((name) => !deselected.has(name));
     let plan: PlanItem[];
     try {
       ({ plan } = await window.djApi.plan({ genreChoices, selectedTracks }));
     } catch (err) {
-      const message = "Fehler bei der Vorschau: " + (err as Error).message;
-      toast.error(message);
-      setScreen({ name: "error", message, canRetry: true });
+      toast.error("Fehler bei der Vorschau: " + (err as Error).message);
       return;
     }
     setScreen({ name: "confirm", plan, genreChoices, selectedTracks });
   }
 
   async function handleConfirm(genreChoices: GenreChoices, selectedTracks: string[]) {
+    updateRunning(true);
     try {
       const { results } = await window.djApi.execute({ genreChoices, selectedTracks });
-      setScreen({ name: "log", results });
+      setScreen({ name: "log", results, canUndo: results.some((result) => result.status === "moved") });
     } catch (err) {
-      const message = "Fehler beim Ausführen: " + (err as Error).message;
-      toast.error(message);
-      setScreen({ name: "error", message, canRetry: true });
+      // In der Vorschau bleiben, damit die Auswahl nach dem Beheben des Fehlers noch da ist.
+      toast.error("Fehler beim Ausführen: " + (err as Error).message);
+    } finally {
+      updateRunning(false);
     }
+    await refresh();
+  }
+
+  async function handleUndo() {
+    updateRunning(true);
+    try {
+      const { results } = await window.djApi.undo();
+      setScreen({ name: "log", results, canUndo: false });
+    } catch (err) {
+      toast.error("Fehler beim Rückgängigmachen: " + (err as Error).message);
+    } finally {
+      updateRunning(false);
+    }
+    await refresh();
   }
 
   async function handleSaveSettings(newSettings: Settings) {
@@ -139,7 +202,7 @@ export function App() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-8">
+    <div className="max-w-6xl mx-auto px-6 py-6">
       {screen.name === "loading" && (
         <>
           <AppHeader title="Neue Tracks" />
@@ -167,6 +230,7 @@ export function App() {
             title="Neue Tracks"
             badge={<Badge variant="secondary">{scanResult.tracks.length} Tracks</Badge>}
           >
+            {scanResult.last_run && <UndoDialog lastRun={scanResult.last_run} onUndo={handleUndo} />}
             <Button variant="outline" onClick={syncNow}>
               Sync
             </Button>
@@ -177,7 +241,12 @@ export function App() {
           <TrackList
             tracks={scanResult.tracks}
             knownGenres={settings.known_genres}
+            hotkeys={hotkeyGenres(settings)}
             neuDirMissing={scanResult.neu_dir_missing}
+            choices={choices}
+            deselected={deselected}
+            onChoicesChange={setChoices}
+            onDeselectedChange={setDeselected}
             onSubmit={handleSubmit}
           />
         </>
@@ -186,12 +255,20 @@ export function App() {
       {screen.name === "confirm" && (
         <ConfirmDialog
           plan={screen.plan}
+          isDryRun={settings?.dry_run ?? false}
+          isRunning={isRunning}
           onConfirm={() => handleConfirm(screen.genreChoices, screen.selectedTracks)}
           onCancel={() => setScreen({ name: "trackList" })}
         />
       )}
 
-      {screen.name === "log" && <LogPanel results={screen.results} onRestart={load} />}
+      {screen.name === "log" && (
+        <LogPanel results={screen.results} onRestart={load}>
+          {screen.canUndo && scanResult?.last_run && (
+            <UndoDialog lastRun={scanResult.last_run} onUndo={handleUndo} />
+          )}
+        </LogPanel>
+      )}
 
       {settings && (
         <SettingsDialog

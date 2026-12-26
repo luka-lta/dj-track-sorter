@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
+
+from history import History
+from library import RekordboxLibrary
 
 
 def genre_from_content(content, known_genres: set[str]) -> str | None:
@@ -88,28 +90,37 @@ def build_plan(
     return plan
 
 
-def execute_plan(db, plan_items: list[dict], find_mytag_fn, set_mytag_fn, remove_mytag_fn=None) -> list[dict]:
+def execute_plan(library: RekordboxLibrary, plan_items: list[dict], history: History) -> list[dict]:
+    """Führt den Plan Track für Track aus. Ein fehlgeschlagener Track stoppt die übrigen nicht."""
     results: list[dict] = []
+    run_id = history.start_run()
 
     for item in plan_items:
+        name = item["track_name"]
         if item["warnings"] or item["source"] == "skip":
-            results.append({"track_name": item["track_name"], "status": "skipped"})
+            results.append({"track_name": name, "status": "skipped"})
             continue
 
-        previous_genre = item.get("previous_genre")
-        if previous_genre and remove_mytag_fn is not None:
-            old_mytag = find_mytag_fn(db, previous_genre)
-            if old_mytag is not None:
-                remove_mytag_fn(db, item["_content"], old_mytag)
+        content = item.get("_content")
+        content_id = content.ID if content is not None else None
+        try:
+            change = library.move_track(
+                content, Path(item["track_path"]), Path(item["target_path"]),
+                add_genre=item["genre"] if item["write_mytag"] else None,
+                remove_genre=item.get("previous_genre"),
+            )
+        except Exception as e:
+            results.append({"track_name": name, "status": "failed", "error": str(e)})
+            continue
 
-        if item["write_mytag"]:
-            mytag = find_mytag_fn(db, item["genre"])
-            if mytag is not None:
-                set_mytag_fn(db, item["_content"], mytag)
-
-        target = Path(item["target_path"])
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(item["track_path"], str(target))
-        results.append({"track_name": item["track_name"], "status": "moved"})
+        history.record(run_id, {
+            "track_name": name,
+            "content_id": content_id,
+            "source_path": item["track_path"],
+            "target_path": item["target_path"],
+            "added_genre": change.added,
+            "removed_genre": change.removed,
+        })
+        results.append({"track_name": name, "status": "moved"})
 
     return results

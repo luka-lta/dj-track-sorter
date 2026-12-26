@@ -1,19 +1,27 @@
 import { AppHeader } from "@/components/AppHeader";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { PlanItem } from "@/types/dj-api";
 
 export function ConfirmDialog({
   plan,
+  isDryRun,
+  isRunning,
   onConfirm,
   onCancel,
 }: {
   plan: PlanItem[];
+  isDryRun: boolean;
+  isRunning: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   return (
     <div>
-      <AppHeader title="Vorschau" />
+      <AppHeader
+        title="Vorschau"
+        badge={isDryRun && <Badge variant="secondary">Simulation</Badge>}
+      />
       <div className="flex flex-col gap-2 mb-4">
         {plan.map((item) => (
           <div
@@ -33,8 +41,10 @@ export function ConfirmDialog({
         ))}
       </div>
       <div className="flex gap-2">
-        <Button onClick={onConfirm}>Ausführen</Button>
-        <Button variant="outline" onClick={onCancel}>
+        <Button onClick={onConfirm} disabled={isRunning}>
+          {isRunning ? "Läuft..." : isDryRun ? "Simulieren" : "Ausführen"}
+        </Button>
+        <Button variant="outline" onClick={onCancel} disabled={isRunning}>
           Zurück
         </Button>
       </div>

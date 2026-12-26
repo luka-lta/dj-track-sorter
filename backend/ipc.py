@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import datetime
 import json
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Iterator
 
 import db
+import insights
 import sorter
+from history import History, undo_last_run
+from library import RekordboxLibrary
 from settings import load_settings, save_settings
 
 
@@ -22,126 +27,125 @@ def _cmd_save_settings(params: dict, deps: dict) -> dict:
     return {"saved": True}
 
 
-def _cmd_scan(params: dict, deps: dict) -> dict:
-    settings = load_settings(deps["settings_path"])
-    neu_dir = Path(settings["neu_dir"])
-    neu_dir_missing = not neu_dir.exists()
-    audio_extensions = {".mp3", ".m4a", ".mp4", ".flac", ".wav", ".aiff", ".aif"}
-    tracks = sorted(
-        p for p in neu_dir.iterdir()
-        if p.is_file() and p.suffix.lower() in audio_extensions
-    ) if not neu_dir_missing else []
-
+@contextmanager
+def _rekordbox_db() -> Iterator[object]:
     try:
         rb_db = db.open_db()
     except db.DbLockedError as e:
         raise IpcError(f"rekordbox-Datenbank konnte nicht geöffnet werden: {e}") from e
+    try:
+        yield rb_db
+    finally:
+        rb_db.close()
 
-    lookup = db.build_content_lookup(rb_db)
+
+def _history(deps: dict) -> History:
+    return History(deps["settings_path"].parent / "history.json")
+
+
+def _ensure_rekordbox_closed() -> None:
+    if db.is_rekordbox_running():
+        raise IpcError("rekordbox läuft noch. Bitte beende rekordbox und versuche es erneut.")
+
+
+def _backup(rb_db, deps: dict) -> None:
+    db.backup_db(Path(rb_db.db_directory), deps["settings_path"].parent / "backups")
+
+
+def _cmd_scan(params: dict, deps: dict) -> dict:
+    settings = load_settings(deps["settings_path"])
+    neu_dir = Path(settings["neu_dir"])
     known_genres = set(settings["known_genres"])
-    results = []
-    for track in tracks:
-        content = lookup.get(str(track.resolve()))
-        genre = sorter.genre_from_content(content, known_genres) if content else None
-        results.append({
-            "track_name": track.name,
-            "track_path": str(track),
-            "found_in_rekordbox": content is not None,
-            "detected_genre": genre,
-            "date_added": datetime.datetime.fromtimestamp(track.stat().st_mtime).isoformat(),
-        })
-    return {"tracks": results, "neu_dir_missing": neu_dir_missing}
+    tracks = insights.list_audio_files(neu_dir)
+
+    with _rekordbox_db() as rb_db:
+        lookup = db.build_content_lookup(rb_db)
+        suggester = insights.load_genre_suggester(rb_db, known_genres)
+        duplicates = insights.load_duplicate_index(rb_db, Path(settings["dj_root"]), neu_dir)
+        results = [
+            _scan_track(track, lookup.get(str(track.resolve())), known_genres, rb_db, suggester, duplicates)
+            for track in tracks
+        ]
+    return {
+        "tracks": results,
+        "neu_dir_missing": not neu_dir.exists(),
+        "last_run": _history(deps).get_last_run_summary(),
+    }
+
+
+def _scan_track(track: Path, content, known_genres: set[str], rb_db, suggester, duplicates) -> dict:
+    genre = sorter.genre_from_content(content, known_genres) if content else None
+    metadata = insights.track_metadata(content, rb_db.share_directory)
+    suggestion = suggester.suggest(content.ArtistID, content.LabelID) if content and not genre else None
+    return {
+        "track_name": track.name,
+        "track_path": str(track),
+        "found_in_rekordbox": content is not None,
+        "detected_genre": genre,
+        "date_added": datetime.datetime.fromtimestamp(track.stat().st_mtime).isoformat(),
+        "suggestion": suggestion,
+        "duplicates": duplicates.find(
+            track.resolve(), metadata["artist"], metadata["title"], metadata["duration"],
+        ),
+        **metadata,
+    }
+
+
+def _build_plan(rb_db, settings: dict, params: dict) -> list[dict]:
+    selected_tracks = set(params["selected_tracks"]) if "selected_tracks" in params else None
+    return sorter.build_plan(
+        insights.list_audio_files(Path(settings["neu_dir"])),
+        db.build_content_lookup(rb_db),
+        set(settings["known_genres"]),
+        Path(settings["dj_root"]),
+        params.get("genre_choices", {}),
+        selected_tracks,
+    )
 
 
 def _cmd_plan(params: dict, deps: dict) -> dict:
     settings = load_settings(deps["settings_path"])
-    neu_dir = Path(settings["neu_dir"])
-    dj_root = Path(settings["dj_root"])
-    known_genres = set(settings["known_genres"])
-    audio_extensions = {".mp3", ".m4a", ".mp4", ".flac", ".wav", ".aiff", ".aif"}
-    tracks = sorted(
-        p for p in neu_dir.iterdir()
-        if p.is_file() and p.suffix.lower() in audio_extensions
-    ) if neu_dir.exists() else []
-
-    try:
-        rb_db = db.open_db()
-    except db.DbLockedError as e:
-        raise IpcError(f"rekordbox-Datenbank konnte nicht geöffnet werden: {e}") from e
-
-    lookup = db.build_content_lookup(rb_db)
-    genre_choices = params.get("genre_choices", {})
-    selected_tracks = set(params["selected_tracks"]) if "selected_tracks" in params else None
-    plan = sorter.build_plan(tracks, lookup, known_genres, dj_root, genre_choices, selected_tracks)
-    return {"plan": [{k: v for k, v in item.items() if k != "_content"} for item in plan]}
+    with _rekordbox_db() as rb_db:
+        plan = _build_plan(rb_db, settings, params)
+        return {"plan": [{k: v for k, v in item.items() if k != "_content"} for item in plan]}
 
 
 def _cmd_execute(params: dict, deps: dict) -> dict:
     settings = load_settings(deps["settings_path"])
-    neu_dir = Path(settings["neu_dir"])
-    dj_root = Path(settings["dj_root"])
-    known_genres = set(settings["known_genres"])
-    audio_extensions = {".mp3", ".m4a", ".mp4", ".flac", ".wav", ".aiff", ".aif"}
-    tracks = sorted(
-        p for p in neu_dir.iterdir()
-        if p.is_file() and p.suffix.lower() in audio_extensions
-    ) if neu_dir.exists() else []
+    is_dry_run = settings.get("dry_run")
+    if not is_dry_run:
+        _ensure_rekordbox_closed()
 
-    try:
-        rb_db = db.open_db()
-    except db.DbLockedError as e:
-        raise IpcError(f"rekordbox-Datenbank konnte nicht geöffnet werden: {e}") from e
+    with _rekordbox_db() as rb_db:
+        plan = _build_plan(rb_db, settings, params)
+        if is_dry_run:
+            return {"results": [
+                {"track_name": i["track_name"], "status": "skipped" if i["warnings"] else "dry_run"}
+                for i in plan
+            ]}
+        _backup(rb_db, deps)
+        return {"results": sorter.execute_plan(RekordboxLibrary(rb_db), plan, _history(deps))}
 
-    lookup = db.build_content_lookup(rb_db)
-    genre_choices = params.get("genre_choices", {})
-    selected_tracks = set(params["selected_tracks"]) if "selected_tracks" in params else None
-    plan = sorter.build_plan(tracks, lookup, known_genres, dj_root, genre_choices, selected_tracks)
 
-    if settings.get("dry_run"):
-        return {"results": [{"track_name": i["track_name"], "status": "dry_run"} for i in plan]}
+def _cmd_undo(params: dict, deps: dict) -> dict:
+    _ensure_rekordbox_closed()
+    with _rekordbox_db() as rb_db:
+        _backup(rb_db, deps)
+        return {"results": undo_last_run(RekordboxLibrary(rb_db), _history(deps))}
 
-    results = sorter.execute_plan(
-        rb_db, plan,
-        find_mytag_fn=lambda d, name: next(iter(d.get_my_tag(Name=name)), None),
-        set_mytag_fn=_set_mytag,
-        remove_mytag_fn=_remove_mytag,
-    )
-    rb_db.commit()
-    return {"results": results}
+
+def _cmd_get_waveform(params: dict, deps: dict) -> dict:
+    with _rekordbox_db() as rb_db:
+        return {"waveform": insights.load_waveform(rb_db, params["content_id"])}
 
 
 def _cmd_sync_genres(params: dict, deps: dict) -> dict:
-    try:
-        rb_db = db.open_db()
-    except db.DbLockedError as e:
-        raise IpcError(f"rekordbox-Datenbank konnte nicht geöffnet werden: {e}") from e
-
-    known_genres = db.load_genre_mytags(rb_db)
+    with _rekordbox_db() as rb_db:
+        known_genres = db.load_genre_mytags(rb_db)
     settings = load_settings(deps["settings_path"])
     settings["known_genres"] = known_genres
     save_settings(deps["settings_path"], settings)
     return {"known_genres": known_genres}
-
-
-def _set_mytag(rb_db, content, mytag) -> None:
-    from uuid import uuid4
-    from pyrekordbox.db6 import tables
-
-    if any(s.MyTagID == mytag.ID for s in content.MyTags):
-        return
-
-    now = datetime.datetime.now()
-    song_mytag = tables.DjmdSongMyTag.create(
-        ID=str(uuid4()), MyTagID=mytag.ID, ContentID=content.ID, TrackNo=1,
-        UUID=str(uuid4()), created_at=now, updated_at=now,
-    )
-    rb_db.add(song_mytag)
-
-
-def _remove_mytag(rb_db, content, mytag) -> None:
-    song_mytag = next((s for s in content.MyTags if s.MyTagID == mytag.ID), None)
-    if song_mytag is not None:
-        rb_db.delete(song_mytag)
 
 
 _HANDLERS = {
@@ -150,6 +154,8 @@ _HANDLERS = {
     "scan": _cmd_scan,
     "plan": _cmd_plan,
     "execute": _cmd_execute,
+    "undo": _cmd_undo,
+    "get_waveform": _cmd_get_waveform,
     "sync_genres": _cmd_sync_genres,
 }
 
