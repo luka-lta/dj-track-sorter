@@ -1,3 +1,4 @@
+import time
 from types import SimpleNamespace
 
 from db import backup_db, load_genre_mytags
@@ -49,6 +50,10 @@ def test_backup_db_includes_wal_file(tmp_path):
 
 
 def test_backup_db_removes_oldest_backups(tmp_path):
-    backups = [backup_db(tmp_path, tmp_path / "backups", max_backups=2) for _ in range(3)]
+    backups = []
+    for _ in range(3):
+        backups.append(backup_db(tmp_path, tmp_path / "backups", max_backups=2))
+        # Die Systemuhr löst unter Windows nur etwa 16 ms auf, die Ordnernamen müssen sich aber unterscheiden.
+        time.sleep(0.05)
 
     assert [b.exists() for b in backups] == [False, True, True]

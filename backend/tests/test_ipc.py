@@ -140,7 +140,7 @@ def test_execute_moves_file_and_updates_rekordbox(library_fixture):
     target = lib.dj_root / "Hardtechno" / "e.mp3"
     assert result["results"] == [{"track_name": "e.mp3", "status": "moved"}]
     assert target.exists() and not track.exists()
-    assert lib.folder_path("c1") == str(target)
+    assert lib.folder_path("c1") == target.as_posix()
     assert lib.genres("c1") == ["Hardtechno"]
 
 
@@ -211,7 +211,7 @@ def test_undo_restores_files_paths_and_genres(library_fixture):
 
     assert {r["status"] for r in results} == {"restored"}
     assert track.exists() and unknown.exists()
-    assert lib.folder_path("c1") == str(track)
+    assert lib.folder_path("c1") == track.as_posix()
     assert lib.genres("c1") == ["Schranz"]
     assert dispatch("scan", {}, lib.deps)["last_run"] is None
 
