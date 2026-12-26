@@ -26,6 +26,7 @@ class LibraryFixture:
         self.neu_dir.mkdir(parents=True)
         self.db_dir.mkdir()
         self.is_rekordbox_running = False
+        self.events: list[tuple[str, dict]] = []
         self._engine = create_engine(f"sqlite:///{self.db_dir / 'master.db'}")
         # Die echte Datenbank erlaubt NULL, die Modelle von pyrekordbox deklarieren das aber nicht.
         for table in tables.Base.metadata.tables.values():
@@ -48,7 +49,10 @@ class LibraryFixture:
 
     @property
     def deps(self) -> dict:
-        return {"settings_path": self.settings_path}
+        return {
+            "settings_path": self.settings_path,
+            "emit": lambda event, payload: self.events.append((event, payload)),
+        }
 
     def open(self) -> Rekordbox6Database:
         return Rekordbox6Database(path=self.db_dir / "master.db", db_dir=self.db_dir, unlock=False)

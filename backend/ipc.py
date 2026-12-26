@@ -66,11 +66,7 @@ def _cmd_scan(params: dict, deps: dict) -> dict:
             _scan_track(track, lookup.get(str(track.resolve())), known_genres, rb_db, suggester, duplicates)
             for track in tracks
         ]
-    return {
-        "tracks": results,
-        "neu_dir_missing": not neu_dir.exists(),
-        "last_run": _history(deps).get_last_run_summary(),
-    }
+    return {"tracks": results, "neu_dir_missing": not neu_dir.exists()}
 
 
 def _scan_track(track: Path, content, known_genres: set[str], rb_db, suggester, duplicates) -> dict:
@@ -124,7 +120,10 @@ def _cmd_execute(params: dict, deps: dict) -> dict:
                 for i in plan
             ]}
         _backup(rb_db, deps)
-        return {"results": sorter.execute_plan(RekordboxLibrary(rb_db), plan, _history(deps))}
+        return {"results": sorter.execute_plan(
+            RekordboxLibrary(rb_db), plan, _history(deps),
+            on_progress=lambda done, total: deps["emit"]("progress", {"done": done, "total": total}),
+        )}
 
 
 def _cmd_undo(params: dict, deps: dict) -> dict:
@@ -132,6 +131,14 @@ def _cmd_undo(params: dict, deps: dict) -> dict:
     with _rekordbox_db() as rb_db:
         _backup(rb_db, deps)
         return {"results": undo_last_run(RekordboxLibrary(rb_db), _history(deps))}
+
+
+def _cmd_get_history(params: dict, deps: dict) -> dict:
+    return {"runs": _history(deps).as_export()}
+
+
+def _cmd_get_status(params: dict, deps: dict) -> dict:
+    return {"rekordbox_running": db.is_rekordbox_running()}
 
 
 def _cmd_get_waveform(params: dict, deps: dict) -> dict:
@@ -155,6 +162,8 @@ _HANDLERS = {
     "plan": _cmd_plan,
     "execute": _cmd_execute,
     "undo": _cmd_undo,
+    "get_history": _cmd_get_history,
+    "get_status": _cmd_get_status,
     "get_waveform": _cmd_get_waveform,
     "sync_genres": _cmd_sync_genres,
 }
@@ -168,7 +177,15 @@ def dispatch(cmd: str, params: dict, deps: dict) -> dict:
 
 
 def run_loop(stdin, stdout, settings_path: Path) -> None:
-    deps = {"settings_path": settings_path}
+    def write(message: dict) -> None:
+        stdout.write(json.dumps(message) + "\n")
+        stdout.flush()
+
+    # Ereignisse haben im Gegensatz zu Antworten keine ID.
+    deps = {
+        "settings_path": settings_path,
+        "emit": lambda event, payload: write({"event": event, "payload": payload}),
+    }
     for line in stdin:
         line = line.strip()
         if not line:
@@ -179,5 +196,4 @@ def run_loop(stdin, stdout, settings_path: Path) -> None:
             response = {"id": request["id"], "ok": True, "result": result}
         except Exception as e:
             response = {"id": request["id"], "ok": False, "error": str(e)}
-        stdout.write(json.dumps(response) + "\n")
-        stdout.flush()
+        write(response)

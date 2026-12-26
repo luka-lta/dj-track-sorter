@@ -55,6 +55,10 @@ class Sidecar extends EventEmitter {
       console.error('[sidecar] invalid JSON line:', line);
       return;
     }
+    if (response.event) {
+      this.emit(response.event, response.payload);
+      return;
+    }
     const entry = this.pending.get(response.id);
     if (!entry) return;
     this.pending.delete(response.id);

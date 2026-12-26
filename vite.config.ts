@@ -15,5 +15,7 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, 'renderer-dist'),
     emptyOutDir: true,
+    // Die Content-Security-Policy erlaubt keine eingebetteten Schriften.
+    assetsInlineLimit: 0,
   },
 });

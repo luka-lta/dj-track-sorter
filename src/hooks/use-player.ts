@@ -4,15 +4,13 @@ import { displayTitle, toFileUrl } from "@/lib/tracks";
 import type { ScanTrack } from "@/types/dj-api";
 
 export interface Player {
+  audio: HTMLAudioElement;
   track: ScanTrack | null;
   isPlaying: boolean;
-  /** Position in Sekunden */
-  position: number;
-  /** Länge in Sekunden, 0 solange unbekannt */
-  duration: number;
   toggle(track: ScanTrack): void;
   play(track: ScanTrack): void;
-  seek(position: number): void;
+  seekTo(position: number): void;
+  seekBy(offset: number): void;
   stop(): void;
 }
 
@@ -21,19 +19,16 @@ export function usePlayer(): Player {
   const trackRef = useRef<ScanTrack | null>(null);
   const [track, setTrack] = useState<ScanTrack | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [position, setPosition] = useState(0);
-  const [duration, setDuration] = useState(0);
 
   useEffect(() => {
     const listeners = {
       play: () => setIsPlaying(true),
       pause: () => setIsPlaying(false),
-      timeupdate: () => setPosition(audio.currentTime),
-      seeked: () => setPosition(audio.currentTime),
-      durationchange: () => setDuration(Number.isFinite(audio.duration) ? audio.duration : 0),
       error: () => {
         if (!trackRef.current) return;
-        toast.error(`„${displayTitle(trackRef.current)}“ kann nicht abgespielt werden`);
+        toast.error(`„${displayTitle(trackRef.current)}“ lässt sich nicht abspielen`, {
+          description: "Die Datei ist beschädigt oder das Format wird nicht unterstützt.",
+        });
       },
     };
     const entries = Object.entries(listeners);
@@ -47,8 +42,6 @@ export function usePlayer(): Player {
   function select(next: ScanTrack | null) {
     trackRef.current = next;
     setTrack(next);
-    setPosition(0);
-    setDuration(next?.duration ?? 0);
   }
 
   function resume() {
@@ -68,7 +61,7 @@ export function usePlayer(): Player {
     audio.pause();
   }
 
-  function seek(target: number) {
+  function seekTo(target: number) {
     if (!trackRef.current || !Number.isFinite(audio.duration)) return;
     audio.currentTime = Math.min(Math.max(0, target), audio.duration);
   }
@@ -79,5 +72,14 @@ export function usePlayer(): Player {
     audio.removeAttribute("src");
   }
 
-  return { track, isPlaying, position, duration, toggle, play, seek, stop };
+  return {
+    audio,
+    track,
+    isPlaying,
+    toggle,
+    play,
+    seekTo,
+    seekBy: (offset) => seekTo(audio.currentTime + offset),
+    stop,
+  };
 }

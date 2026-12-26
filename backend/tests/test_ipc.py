@@ -91,7 +91,7 @@ def test_scan_reports_missing_neu_dir(library_fixture):
 
     result = dispatch("scan", {}, library_fixture.deps)
 
-    assert result == {"tracks": [], "neu_dir_missing": True, "last_run": None}
+    assert result == {"tracks": [], "neu_dir_missing": True}
 
 
 def test_scan_returns_track_without_rekordbox_entry(library_fixture):
@@ -213,7 +213,7 @@ def test_undo_restores_files_paths_and_genres(library_fixture):
     assert track.exists() and unknown.exists()
     assert lib.folder_path("c1") == track.as_posix()
     assert lib.genres("c1") == ["Schranz"]
-    assert dispatch("scan", {}, lib.deps)["last_run"] is None
+    assert dispatch("get_history", {}, lib.deps) == {"runs": []}
 
 
 def test_undo_skips_track_missing_at_target(library_fixture):
@@ -225,7 +225,7 @@ def test_undo_skips_track_missing_at_target(library_fixture):
     results = dispatch("undo", {}, lib.deps)["results"]
 
     assert results[0]["status"] == "skipped"
-    assert dispatch("scan", {}, lib.deps)["last_run"] is None
+    assert dispatch("get_history", {}, lib.deps) == {"runs": []}
 
 
 def test_undo_keeps_failed_track_in_history(library_fixture):
@@ -237,7 +237,7 @@ def test_undo_keeps_failed_track_in_history(library_fixture):
     results = dispatch("undo", {}, lib.deps)["results"]
 
     assert results[0]["status"] == "failed"
-    assert dispatch("scan", {}, lib.deps)["last_run"]["track_count"] == 1
+    assert len(dispatch("get_history", {}, lib.deps)["runs"][0]["tracks"]) == 1
 
 
 def test_undo_without_history_returns_empty_list(library_fixture):
@@ -248,3 +248,35 @@ def test_get_waveform_returns_none_without_analysis(library_fixture):
     library_fixture.add_track("c1", library_fixture.neu_dir / "e.mp3")
 
     assert dispatch("get_waveform", {"content_id": "c1"}, library_fixture.deps) == {"waveform": None}
+
+
+def test_execute_reports_progress_without_skipped_tracks(library_fixture):
+    lib = library_fixture
+    lib.add_track("c1", lib.neu_dir / "a.mp3", "Schranz")
+    lib.add_track("c2", lib.neu_dir / "b.mp3")
+    lib.add_track("c3", lib.neu_dir / "c.mp3", "Schranz")
+
+    dispatch("execute", {}, lib.deps)
+
+    assert lib.events == [("progress", {"done": done, "total": 2}) for done in (0, 1, 2)]
+
+
+def test_get_history_lists_newest_run_first(library_fixture):
+    lib = library_fixture
+    for name, genre in (("a.mp3", "Schranz"), ("b.mp3", "Hardtechno")):
+        lib.add_track(name, lib.neu_dir / name, genre)
+        dispatch("execute", {}, lib.deps)
+
+    runs = dispatch("get_history", {}, lib.deps)["runs"]
+
+    assert [run["tracks"] for run in runs] == [
+        [{"track_name": "b.mp3", "genre": "Hardtechno"}],
+        [{"track_name": "a.mp3", "genre": "Schranz"}],
+    ]
+
+
+@pytest.mark.parametrize("is_running", [True, False])
+def test_get_status_reports_rekordbox(library_fixture, is_running):
+    library_fixture.is_rekordbox_running = is_running
+
+    assert dispatch("get_status", {}, library_fixture.deps) == {"rekordbox_running": is_running}

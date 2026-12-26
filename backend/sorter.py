@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Callable
 
 from history import History
 from library import RekordboxLibrary
@@ -90,17 +91,25 @@ def build_plan(
     return plan
 
 
-def execute_plan(library: RekordboxLibrary, plan_items: list[dict], history: History) -> list[dict]:
+def execute_plan(
+    library: RekordboxLibrary,
+    plan_items: list[dict],
+    history: History,
+    on_progress: Callable[[int, int], None],
+) -> list[dict]:
     """Führt den Plan Track für Track aus. Ein fehlgeschlagener Track stoppt die übrigen nicht."""
     results: list[dict] = []
     run_id = history.start_run()
-
+    pending: list[dict] = []
     for item in plan_items:
-        name = item["track_name"]
         if item["warnings"] or item["source"] == "skip":
-            results.append({"track_name": name, "status": "skipped"})
+            results.append({"track_name": item["track_name"], "status": "skipped"})
             continue
+        pending.append(item)
 
+    for done, item in enumerate(pending):
+        on_progress(done, len(pending))
+        name = item["track_name"]
         content = item.get("_content")
         content_id = content.ID if content is not None else None
         try:
@@ -123,4 +132,5 @@ def execute_plan(library: RekordboxLibrary, plan_items: list[dict], history: His
         })
         results.append({"track_name": name, "status": "moved"})
 
+    on_progress(len(pending), len(pending))
     return results

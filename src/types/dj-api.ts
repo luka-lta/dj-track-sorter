@@ -5,6 +5,9 @@ export interface Settings {
   known_genres: string[];
   /** Genres für die Tasten 1 bis 9. Leer bedeutet: die ersten neun bekannten Genres. */
   genre_hotkeys: string[];
+  /** Nach dem Setzen eines Genres per Taste zum nächsten Track springen */
+  auto_advance: boolean;
+  setup_done: boolean;
 }
 
 export interface GenreSuggestion {
@@ -12,9 +15,14 @@ export interface GenreSuggestion {
   reason: string;
 }
 
-export interface LastRun {
+export interface Run {
   date: string;
-  track_count: number;
+  tracks: { track_name: string; genre: string }[];
+}
+
+export interface Progress {
+  done: number;
+  total: number;
 }
 
 export interface ScanTrack {
@@ -39,7 +47,6 @@ export interface ScanTrack {
 export interface ScanResult {
   tracks: ScanTrack[];
   neu_dir_missing: boolean;
-  last_run: LastRun | null;
 }
 
 export type PlanSource = "mytag" | "user" | "skip";
@@ -71,6 +78,12 @@ export interface PlanParams {
 }
 
 export interface DjApi {
+  platform: string;
+  getHistory(): Promise<{ runs: Run[] }>;
+  getStatus(): Promise<{ rekordbox_running: boolean }>;
+  openInbox(): Promise<void>;
+  restartApp(): Promise<void>;
+  onProgress(callback: (progress: Progress) => void): () => void;
   getSettings(): Promise<Settings>;
   saveSettings(settings: Settings): Promise<{ saved: boolean }>;
   scan(): Promise<ScanResult>;
