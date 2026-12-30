@@ -63,15 +63,20 @@ def _cmd_scan(params: dict, deps: dict) -> dict:
         suggester = insights.load_genre_suggester(rb_db, known_genres)
         duplicates = insights.load_duplicate_index(rb_db, Path(settings["dj_root"]), neu_dir)
         results = [
-            _scan_track(track, lookup.get(str(track.resolve())), known_genres, rb_db, suggester, duplicates)
+            _scan_track(
+                track, lookup.get(str(track.resolve())), known_genres, rb_db, suggester, duplicates,
+                is_cleaning=settings["clean_names"],
+            )
             for track in tracks
         ]
     return {"tracks": results, "neu_dir_missing": not neu_dir.exists()}
 
 
-def _scan_track(track: Path, content, known_genres: set[str], rb_db, suggester, duplicates) -> dict:
+def _scan_track(
+    track: Path, content, known_genres: set[str], rb_db, suggester, duplicates, is_cleaning: bool,
+) -> dict:
     genre = sorter.genre_from_content(content, known_genres) if content else None
-    metadata = insights.track_metadata(content, rb_db.share_directory)
+    metadata = insights.track_metadata(track, content, rb_db.share_directory, is_cleaning)
     suggestion = suggester.suggest(content.ArtistID, content.LabelID) if content and not genre else None
     return {
         "track_name": track.name,
@@ -96,6 +101,7 @@ def _build_plan(rb_db, settings: dict, params: dict) -> list[dict]:
         Path(settings["dj_root"]),
         params.get("genre_choices", {}),
         selected_tracks,
+        clean_names=settings["clean_names"],
     )
 
 
@@ -103,7 +109,7 @@ def _cmd_plan(params: dict, deps: dict) -> dict:
     settings = load_settings(deps["settings_path"])
     with _rekordbox_db() as rb_db:
         plan = _build_plan(rb_db, settings, params)
-        return {"plan": [{k: v for k, v in item.items() if k != "_content"} for item in plan]}
+        return {"plan": [{k: v for k, v in item.items() if not k.startswith("_")} for item in plan]}
 
 
 def _cmd_execute(params: dict, deps: dict) -> dict:

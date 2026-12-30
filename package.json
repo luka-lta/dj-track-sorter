@@ -9,6 +9,7 @@
     "build:renderer": "vite build",
     "typecheck": "tsc --noEmit",
     "start": "npm run build:renderer && electron .",
+    "demo": "npm run build:renderer && backend/.venv/bin/python demo/start.py",
     "test:backend": "cd backend && python3 -m pytest -v",
     "build:sidecar": "bash build-sidecar.sh",
     "dist": "npm run build:renderer && npm run build:sidecar && electron-builder --publish never"

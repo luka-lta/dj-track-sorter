@@ -67,6 +67,13 @@ export function SettingsView({
               onChange={(auto_advance) => onChange({ auto_advance })}
             />
             <SwitchField
+              id="clean-names"
+              label="Namen aufräumen"
+              description="Entfernt Zusätze wie „Free Download“, trägt Interpret und Titel ein und benennt die Datei nach Titel und Version."
+              checked={settings.clean_names}
+              onChange={(clean_names) => onChange({ clean_names })}
+            />
+            <SwitchField
               id="dry-run"
               label="Probelauf"
               description="Einsortieren wird nur simuliert, Dateien und rekordbox bleiben unverändert."

@@ -22,7 +22,9 @@ function sidecarCommand() {
     const ext = process.platform === 'win32' ? '.exe' : '';
     return { command: path.join(process.resourcesPath, 'sidecar', `dj-sorter-sidecar${ext}`), args: [] };
   }
-  return { command: 'python3', args: [path.join(__dirname, '..', 'backend', 'main.py')] };
+  // Die Test-App (npm run demo) startet hierüber ein Backend mit eigener Datenbank.
+  const script = process.env.DJ_SIDECAR_SCRIPT ?? path.join(__dirname, '..', 'backend', 'main.py');
+  return { command: process.env.DJ_SIDECAR_PYTHON ?? 'python3', args: [script] };
 }
 
 /** Entspricht --background in src/index.css. */

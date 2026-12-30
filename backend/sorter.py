@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
 
+import insights
 from history import History
 from library import RekordboxLibrary
+from naming import TrackNames, to_file_name
 
 
 def genre_from_content(content, known_genres: set[str]) -> str | None:
@@ -18,6 +21,19 @@ def genre_from_content(content, known_genres: set[str]) -> str | None:
     return None
 
 
+def _pick_target(
+    folder: Path, track: Path, names: TrackNames, content_lookup: dict[str, object], planned: dict[Path, str | None],
+) -> Path:
+    """Verschiedene Tracks mit gleichem Titel bekommen den Interpreten in den Dateinamen."""
+    target = folder / to_file_name(names, track)
+    if target in planned:
+        is_other_artist = planned[target] != names.artist
+    else:
+        existing = content_lookup.get(str(target.resolve())) if target.exists() else None
+        is_other_artist = existing is not None and existing.ArtistName != names.artist
+    return folder / to_file_name(names, track, with_artist=True) if is_other_artist else target
+
+
 def build_plan(
     tracks: list[Path],
     content_lookup: dict[str, object],
@@ -25,8 +41,11 @@ def build_plan(
     dj_root: Path,
     genre_choices: dict[str, str],
     selected_tracks: set[str] | None = None,
+    clean_names: bool = False,
 ) -> list[dict]:
     plan: list[dict] = []
+    # Zieldateien dieses Laufs mit ihrem Interpreten
+    planned: dict[Path, str | None] = {}
 
     for track in tracks:
         if selected_tracks is not None and track.name not in selected_tracks:
@@ -70,9 +89,13 @@ def build_plan(
             })
             continue
 
+        names = insights.load_clean_names(track, content) if clean_names else None
         target_path = dj_root / genre / track.name
-        if target_path.exists():
+        if names is not None:
+            target_path = _pick_target(dj_root / genre, track, names, content_lookup, planned)
+        if target_path.exists() or target_path in planned:
             warnings.append("Zieldatei existiert bereits, Track wird übersprungen.")
+        planned.setdefault(target_path, names.artist if names else None)
 
         item = {
             "track_name": track.name,
@@ -86,6 +109,8 @@ def build_plan(
         }
         if content is not None:
             item["_content"] = content
+        if names is not None:
+            item["_names"] = names
         plan.append(item)
 
     return plan
@@ -117,6 +142,7 @@ def execute_plan(
                 content, Path(item["track_path"]), Path(item["target_path"]),
                 add_genre=item["genre"] if item["write_mytag"] else None,
                 remove_genre=item.get("previous_genre"),
+                names=item.get("_names"), file_names=item.get("_names"),
             )
         except Exception as e:
             results.append({"track_name": name, "status": "failed", "error": str(e)})
@@ -127,8 +153,10 @@ def execute_plan(
             "content_id": content_id,
             "source_path": item["track_path"],
             "target_path": item["target_path"],
-            "added_genre": change.added,
-            "removed_genre": change.removed,
+            "added_genre": change.added_genre,
+            "removed_genre": change.removed_genre,
+            "previous_names": asdict(change.previous_names) if change.previous_names else None,
+            "previous_file_names": asdict(change.previous_file_names) if change.previous_file_names else None,
         })
         results.append({"track_name": name, "status": "moved"})
 

@@ -7,6 +7,8 @@ export interface Settings {
   genre_hotkeys: string[];
   /** Nach dem Setzen eines Genres per Taste zum nächsten Track springen */
   auto_advance: boolean;
+  /** Beim Einsortieren Interpret und Titel bereinigen und die Datei danach benennen */
+  clean_names: boolean;
   setup_done: boolean;
 }
 
@@ -34,6 +36,7 @@ export interface ScanTrack {
   content_id: string | null;
   title: string | null;
   artist: string | null;
+  album: string | null;
   bpm: number | null;
   key: string | null;
   /** Länge in Sekunden */

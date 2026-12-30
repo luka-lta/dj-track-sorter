@@ -1,4 +1,5 @@
 # Fest gepinnt, da die App in die rekordbox-Datenbank schreibt. 0.5.0 entfernt pyrekordbox.db6.
 pyrekordbox==0.4.4
+mutagen==1.47.0
 pytest>=8.0.0
 pyinstaller>=6.0.0

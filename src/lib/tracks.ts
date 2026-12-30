@@ -40,6 +40,12 @@ export function displayTitle(track: ScanTrack) {
   return track.title ?? track.track_name;
 }
 
+/** Interpret und Album. Singles tragen oft den Titel als Album, das wäre doppelt. */
+export function artistAndAlbum(track: ScanTrack): string[] {
+  const album = track.album === track.title ? null : track.album;
+  return [track.artist, album].filter((text) => text !== null);
+}
+
 export function effectiveGenre(track: ScanTrack, choices: GenreChoices): string | null {
   return choices[track.track_name] ?? track.detected_genre;
 }
@@ -65,7 +71,7 @@ export function matchesFilter(track: ScanTrack, filter: TrackFilter, choices: Ge
 }
 
 export function matchesSearch(track: ScanTrack, search: string) {
-  const text = `${track.track_name} ${track.title ?? ""} ${track.artist ?? ""}`.toLowerCase();
+  const text = `${track.track_name} ${track.title ?? ""} ${track.artist ?? ""} ${track.album ?? ""}`.toLowerCase();
   return search.toLowerCase().split(/\s+/).every((term) => text.includes(term));
 }
 
@@ -97,6 +103,10 @@ export function hotkeyGenres(settings: Settings): (string | null)[] {
 /** Name des Ordners, in dem eine Datei liegt */
 export function folderName(path: string) {
   return path.split(/[\\/]/).at(-2) ?? "";
+}
+
+export function fileName(path: string) {
+  return path.split(/[\\/]/).at(-1) ?? "";
 }
 
 /** Nennt nur die letzten beiden Ordner, der volle Pfad gehört in den Tooltip. */

@@ -3,7 +3,7 @@ import { Pause, Play } from "lucide-react";
 import { Cover } from "@/components/Cover";
 import { useAudioPosition } from "@/hooks/use-audio-position";
 import type { Player } from "@/hooks/use-player";
-import { displayTitle, DOT, formatDuration } from "@/lib/tracks";
+import { artistAndAlbum, displayTitle, DOT, formatDuration } from "@/lib/tracks";
 import type { ScanTrack } from "@/types/dj-api";
 
 /** Höchster Wert der rekordbox-Vorschau-Waveform */
@@ -121,7 +121,7 @@ export function Deck({ player, preview }: { player: Player; preview: ScanTrack |
           <p className="truncate font-medium" title={displayTitle(track)}>
             {displayTitle(track)}
           </p>
-          <p className="truncate text-muted-foreground">{track.artist ?? "Unbekannter Artist"}</p>
+          <p className="truncate text-muted-foreground">{artistAndAlbum(track).join(DOT) || "Unbekannter Artist"}</p>
         </div>
       </div>
 

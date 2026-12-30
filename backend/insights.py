@@ -7,6 +7,9 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from file_tags import FileTags, read_file_tags
+from naming import TrackNames, clean_names, to_file_name
+
 AUDIO_EXTENSIONS = {".mp3", ".m4a", ".mp4", ".flac", ".wav", ".aiff", ".aif"}
 
 #: rekordbox speichert BPM als Ganzzahl mit zwei Nachkommastellen (15500 = 155.0).
@@ -52,16 +55,30 @@ def list_audio_files(directory: Path) -> list[Path]:
     )
 
 
-def track_metadata(content, share_directory: Path | None) -> dict:
+def load_clean_names(track: Path, content) -> TrackNames:
+    """Interpret und Titel aus rekordbox, ersatzweise aus der Datei oder ihrem Namen."""
+    tags = _known_tags(track, content)
+    return clean_names(track.stem, tags.title, tags.artist)
+
+
+def _known_tags(track: Path, content) -> FileTags:
+    if content is None:
+        return read_file_tags(track)
+    return FileTags(content.Title or None, content.ArtistName or None, content.AlbumName or None)
+
+
+def track_metadata(track: Path, content, share_directory: Path | None, is_cleaning: bool) -> dict:
+    tags = _known_tags(track, content)
+    names = clean_names(track.stem, tags.title, tags.artist) if is_cleaning else tags
+    texts = {"title": names.title, "artist": names.artist, "album": tags.album}
     if content is None:
         return {
-            "content_id": None, "title": None, "artist": None, "bpm": None,
+            **texts, "content_id": None, "bpm": None,
             "key": None, "duration": None, "artwork_path": None,
         }
     return {
+        **texts,
         "content_id": content.ID,
-        "title": content.Title or None,
-        "artist": content.ArtistName or None,
         "bpm": content.BPM / BPM_FACTOR if content.BPM else None,
         "key": to_camelot(content.Key.ScaleName) if content.Key else None,
         "duration": content.Length or None,
@@ -172,10 +189,13 @@ class DuplicateIndex:
 
     @staticmethod
     def _keys(path: Path, artist: str | None, title: str | None) -> set[str]:
-        keys = {normalize_name(path.stem)}
-        if artist and title:
-            keys.add(normalize_name(f"{artist} {title}"))
-        return keys - {""}
+        names = clean_names(path.stem, title, artist)
+        stem_key = normalize_name(path.stem)
+        if not names.artist or not names.title:
+            return {stem_key} - {""}
+        # Der Titel allein ist kein Beleg, da verschiedene Artists gleichnamige Tracks haben.
+        keys = {stem_key, normalize_name(f"{names.artist} {names.title}")}
+        return keys - {"", normalize_name(to_file_name(names, path).removesuffix(path.suffix))}
 
     @staticmethod
     def _is_same_length(first: int | None, second: int | None) -> bool:

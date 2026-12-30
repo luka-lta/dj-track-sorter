@@ -3,6 +3,8 @@ dist/
 renderer-dist/
 *.tsbuildinfo
 backend/.venv/
+demo/library/
+demo/__pycache__/
 backend/__pycache__/
 backend/**/__pycache__/
 backend/build/

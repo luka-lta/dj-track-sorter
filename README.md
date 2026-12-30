@@ -18,6 +18,8 @@ Die Genres stammen aus der MyTag-Kategorie `Genre` in rekordbox.
 - **Genre per Taste**, Menü oder Ziehen auf die Seitenleiste, auch für mehrere Tracks zugleich
 - **Vorschläge** anhand bereits getaggter Tracks desselben Artists oder Labels
 - **Duplikat-Hinweis**, wenn ein Track unter anderem Namen oder in anderem Format schon existiert
+- **Namen aufräumen**: Beim Einsortieren wird aus `Artist - Titel (Extended Mix) [FREE DL].mp3` die Datei
+  `Titel (Extended Mix).mp3`, Interpret und Titel landen in rekordbox und in den Metadaten der Datei
 - **Verlauf**: Die letzten 20 Durchgänge lassen sich nacheinander zurücknehmen
 - **Probelauf** in den Einstellungen simuliert das Einsortieren, ohne etwas zu ändern
 
@@ -57,6 +59,7 @@ npm start
 
 | Befehl | Zweck |
 |---|---|
+| `npm run demo` | App mit frischer Test-Bibliothek in `demo/library/` öffnen, die echte bleibt unberührt |
 | `npm run typecheck` | TypeScript prüfen |
 | `npm run test:backend` | Backend-Tests |
 | `npm run dist` | Installer bauen, benötigt ein venv mit den Abhängigkeiten in `backend/.venv` |

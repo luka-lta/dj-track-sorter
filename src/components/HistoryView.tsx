@@ -53,7 +53,7 @@ function RunEntry({ run, onUndo }: { run: Run; onUndo?: () => void }) {
       </summary>
       <ul className="pr-3 pb-4 pl-10">
         {run.tracks.map((track) => (
-          <li key={track.track_name} className="flex justify-between gap-4 py-1">
+          <li key={`${track.genre}/${track.track_name}`} className="flex justify-between gap-4 py-1">
             <span className="truncate select-text">{track.track_name}</span>
             <span className="shrink-0 text-muted-foreground">{track.genre}</span>
           </li>
@@ -134,7 +134,7 @@ export function HistoryView({
             <DialogHeader>
               <DialogTitle>{trackCount(runs[0].tracks.length)} zurückholen?</DialogTitle>
               <DialogDescription className="text-pretty">
-                Die Dateien wandern zurück in den Eingang, Genre und Pfad in rekordbox werden wie vorher gesetzt.
+                Die Dateien wandern zurück in den Eingang, Namen, Genre und Pfad werden wie vorher gesetzt.
               </DialogDescription>
             </DialogHeader>
             {isRekordboxRunning && <p className="text-warning">rekordbox läuft noch. Beende es zuerst.</p>}
