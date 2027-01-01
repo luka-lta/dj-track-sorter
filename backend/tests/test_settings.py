@@ -19,6 +19,7 @@ def test_save_then_load_roundtrips(tmp_path):
         "dry_run": False,
         "genre_hotkeys": ["Schranz"],
         "auto_advance": False,
+        "clean_names": False,
         "setup_done": True,
     }
     save_settings(path, custom)

@@ -6,17 +6,24 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
+from analysis import AnalysisFiles
+from file_tags import write_file_tags
+from naming import TrackNames
+
 
 class LibraryError(Exception):
     pass
 
 
 @dataclass(frozen=True)
-class TagChange:
-    """Tatsächlich geänderte MyTags, damit ein Lauf exakt rückgängig gemacht werden kann."""
+class TrackChange:
+    """Tatsächliche Änderungen, damit ein Lauf exakt rückgängig gemacht werden kann."""
 
-    added: str | None = None
-    removed: str | None = None
+    added_genre: str | None = None
+    removed_genre: str | None = None
+    #: Namen vor der Änderung. None, wenn sie nicht angefasst wurden.
+    previous_names: TrackNames | None = None
+    previous_file_names: TrackNames | None = None
 
 
 class RekordboxLibrary:
@@ -35,30 +42,67 @@ class RekordboxLibrary:
         target: Path,
         add_genre: str | None = None,
         remove_genre: str | None = None,
-    ) -> TagChange:
-        """Verschiebt einen Track und schreibt Pfad und MyTags. Bei Fehlern bleibt alles beim Alten."""
-        if target.exists():
+        names: TrackNames | None = None,
+        file_names: TrackNames | None = None,
+    ) -> TrackChange:
+        """Verschiebt einen Track und schreibt Pfad, MyTags und Namen. Bei Fehlern bleibt alles beim Alten.
+
+        `names` landet in rekordbox, `file_names` in den Metadaten der Datei.
+        """
+        # Beim Umbenennen kann das Ziel die Datei selbst sein, etwa wenn sich nur Großbuchstaben ändern.
+        if target.exists() and not target.samefile(source):
             raise LibraryError(f"Zieldatei existiert bereits: {target}")
         target.parent.mkdir(parents=True, exist_ok=True)
+        analysis = AnalysisFiles(self._analysis_directory(content))
         shutil.move(str(source), str(target))
-        if content is None:
-            return TagChange()
-
+        previous_file_names = None
         try:
-            # Die Analysedateien enthalten nur "?/<Dateiname>" und bleiben daher gültig.
+            if file_names is not None:
+                previous_file_names = write_file_tags(target, file_names)
+            if content is None:
+                return TrackChange(previous_file_names=previous_file_names)
+
+            if target.name != source.name:
+                analysis.rename(target.name)
             content.FolderPath = target.as_posix()
-            change = TagChange(
-                removed=self._remove_genre(content, remove_genre),
-                added=self._add_genre(content, add_genre),
+            content.FileNameL = target.name
+            change = TrackChange(
+                removed_genre=self._remove_genre(content, remove_genre),
+                added_genre=self._add_genre(content, add_genre),
+                previous_names=self._set_names(content, names),
+                previous_file_names=previous_file_names,
             )
             self._db.commit()
             return change
         except Exception:
             try:
+                analysis.restore()
                 self._db.rollback()
+                if previous_file_names is not None:
+                    write_file_tags(target, previous_file_names)
             finally:
                 shutil.move(str(target), str(source))
             raise
+
+    def _analysis_directory(self, content) -> Path | None:
+        if content is None or not content.AnalysisDataPath or self._db.share_directory is None:
+            return None
+        return (self._db.share_directory / content.AnalysisDataPath.strip("\\/")).parent
+
+    def _set_names(self, content, names: TrackNames | None) -> TrackNames | None:
+        if names is None:
+            return None
+        previous = TrackNames(content.Title, content.ArtistName)
+        content.Title = names.title
+        if names.artist != previous.artist:
+            content.ArtistID = self._artist_id(names.artist)
+        return previous
+
+    def _artist_id(self, name: str | None) -> str | None:
+        if not name:
+            return None
+        artist = self._db.get_artist(Name=name).first() or self._db.add_artist(name)
+        return artist.ID
 
     def _find_mytag(self, name: str):
         return next(iter(self._db.get_my_tag(Name=name)), None)

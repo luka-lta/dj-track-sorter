@@ -1,9 +1,9 @@
 import { useState, type DragEvent, type ReactNode } from "react";
-import { History, Inbox, Settings2 } from "lucide-react";
+import { FolderPen, History, Inbox, Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hasDraggedTracks, readDraggedTracks } from "@/lib/drag";
 
-export type View = "inbox" | "history" | "settings";
+export type View = "inbox" | "library" | "history" | "settings";
 
 export interface GenreEntry {
   name: string;
@@ -147,6 +147,12 @@ export function Sidebar({
           count={inboxCount}
           isCurrent={view === "inbox" && !genreFilter}
           onClick={() => onViewChange("inbox")}
+        />
+        <NavItem
+          icon={<FolderPen />}
+          label="Bibliothek"
+          isCurrent={view === "library"}
+          onClick={() => onViewChange("library")}
         />
         <NavItem
           icon={<History />}

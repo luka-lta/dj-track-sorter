@@ -7,9 +7,10 @@ from pathlib import Path
 from typing import Iterator
 
 import db
+import folder_edit
 import insights
 import sorter
-from history import History, undo_last_run
+from history import KIND_EDIT, History, undo_last_run
 from library import RekordboxLibrary
 from settings import load_settings, save_settings
 
@@ -63,15 +64,20 @@ def _cmd_scan(params: dict, deps: dict) -> dict:
         suggester = insights.load_genre_suggester(rb_db, known_genres)
         duplicates = insights.load_duplicate_index(rb_db, Path(settings["dj_root"]), neu_dir)
         results = [
-            _scan_track(track, lookup.get(str(track.resolve())), known_genres, rb_db, suggester, duplicates)
+            _scan_track(
+                track, lookup.get(str(track.resolve())), known_genres, rb_db, suggester, duplicates,
+                is_cleaning=settings["clean_names"],
+            )
             for track in tracks
         ]
     return {"tracks": results, "neu_dir_missing": not neu_dir.exists()}
 
 
-def _scan_track(track: Path, content, known_genres: set[str], rb_db, suggester, duplicates) -> dict:
+def _scan_track(
+    track: Path, content, known_genres: set[str], rb_db, suggester, duplicates, is_cleaning: bool,
+) -> dict:
     genre = sorter.genre_from_content(content, known_genres) if content else None
-    metadata = insights.track_metadata(content, rb_db.share_directory)
+    metadata = insights.track_metadata(track, content, rb_db.share_directory, is_cleaning)
     suggestion = suggester.suggest(content.ArtistID, content.LabelID) if content and not genre else None
     return {
         "track_name": track.name,
@@ -96,6 +102,7 @@ def _build_plan(rb_db, settings: dict, params: dict) -> list[dict]:
         Path(settings["dj_root"]),
         params.get("genre_choices", {}),
         selected_tracks,
+        clean_names=settings["clean_names"],
     )
 
 
@@ -103,7 +110,7 @@ def _cmd_plan(params: dict, deps: dict) -> dict:
     settings = load_settings(deps["settings_path"])
     with _rekordbox_db() as rb_db:
         plan = _build_plan(rb_db, settings, params)
-        return {"plan": [{k: v for k, v in item.items() if k != "_content"} for item in plan]}
+        return {"plan": [{k: v for k, v in item.items() if not k.startswith("_")} for item in plan]}
 
 
 def _cmd_execute(params: dict, deps: dict) -> dict:
@@ -123,6 +130,60 @@ def _cmd_execute(params: dict, deps: dict) -> dict:
         return {"results": sorter.execute_plan(
             RekordboxLibrary(rb_db), plan, _history(deps),
             on_progress=lambda done, total: deps["emit"]("progress", {"done": done, "total": total}),
+        )}
+
+
+def _cmd_list_folders(params: dict, deps: dict) -> dict:
+    settings = load_settings(deps["settings_path"])
+    return {"folders": folder_edit.list_folders(Path(settings["dj_root"]), Path(settings["neu_dir"]))}
+
+
+def _cmd_scan_folder(params: dict, deps: dict) -> dict:
+    settings = load_settings(deps["settings_path"])
+    folder = Path(params["folder"])
+    if not folder.is_dir():
+        raise IpcError(f"Ordner nicht gefunden: {folder}")
+    known_genres = set(settings["known_genres"])
+    tracks = folder_edit.list_folder_tracks(folder, Path(settings["neu_dir"]))
+
+    with _rekordbox_db() as rb_db:
+        lookup = db.build_content_lookup(rb_db)
+        suggestions = folder_edit.suggest_names(tracks, lookup)
+        return {"tracks": [
+            _folder_track(track, lookup.get(str(track.resolve())), known_genres, rb_db, suggestions[track])
+            for track in tracks
+        ]}
+
+
+def _folder_track(track: Path, content, known_genres: set[str], rb_db, suggested_names: dict) -> dict:
+    return {
+        "track_name": track.name,
+        "track_path": str(track),
+        "file_stem": track.stem,
+        "found_in_rekordbox": content is not None,
+        "detected_genre": sorter.genre_from_content(content, known_genres) if content else None,
+        "suggested_names": suggested_names,
+        **insights.track_metadata(track, content, rb_db.share_directory, is_cleaning=False),
+    }
+
+
+def _cmd_edit_tracks(params: dict, deps: dict) -> dict:
+    settings = load_settings(deps["settings_path"])
+    known_genres = set(settings["known_genres"])
+    edits = [folder_edit.TrackEdit.parse(raw, known_genres) for raw in params["edits"]]
+    if settings["dry_run"]:
+        return {"results": [{"track_name": edit.track.name, "status": "dry_run"} for edit in edits]}
+
+    _ensure_rekordbox_closed()
+    with _rekordbox_db() as rb_db:
+        plan = folder_edit.build_edit_plan(
+            edits, db.build_content_lookup(rb_db), known_genres, Path(settings["dj_root"]),
+        )
+        _backup(rb_db, deps)
+        return {"results": sorter.execute_plan(
+            RekordboxLibrary(rb_db), plan, _history(deps),
+            on_progress=lambda done, total: deps["emit"]("progress", {"done": done, "total": total}),
+            kind=KIND_EDIT,
         )}
 
 
@@ -161,6 +222,9 @@ _HANDLERS = {
     "scan": _cmd_scan,
     "plan": _cmd_plan,
     "execute": _cmd_execute,
+    "list_folders": _cmd_list_folders,
+    "scan_folder": _cmd_scan_folder,
+    "edit_tracks": _cmd_edit_tracks,
     "undo": _cmd_undo,
     "get_history": _cmd_get_history,
     "get_status": _cmd_get_status,

@@ -5,9 +5,14 @@ import json
 from pathlib import Path
 
 from library import RekordboxLibrary
+from naming import TrackNames
 
 #: Anzahl der Läufe, die sich rückgängig machen lassen.
 MAX_RUNS = 20
+
+#: Art eines Laufs: neue Tracks einsortiert oder vorhandene bearbeitet
+KIND_SORT = "sort"
+KIND_EDIT = "edit"
 
 
 class History:
@@ -25,10 +30,10 @@ class History:
         """Liefert die ID eines neuen Laufs. Gespeichert wird er erst mit dem ersten Track."""
         return datetime.datetime.now().isoformat()
 
-    def record(self, run_id: str, entry: dict) -> None:
+    def record(self, run_id: str, entry: dict, kind: str = KIND_SORT) -> None:
         runs = self.load_runs()
         if not runs or runs[-1]["id"] != run_id:
-            runs.append({"id": run_id, "entries": []})
+            runs.append({"id": run_id, "kind": kind, "entries": []})
         runs[-1]["entries"].append(entry)
         self._save(runs[-MAX_RUNS:])
 
@@ -44,8 +49,10 @@ class History:
         return [
             {
                 "date": run["id"],
+                # Läufe aus älteren Versionen haben keine Art, damals gab es nur das Einsortieren.
+                "kind": run.get("kind", KIND_SORT),
                 "tracks": [
-                    {"track_name": entry["track_name"], "genre": Path(entry["target_path"]).parent.name}
+                    {"track_name": Path(entry["target_path"]).name, "genre": Path(entry["target_path"]).parent.name}
                     for entry in run["entries"]
                 ],
             }
@@ -76,6 +83,12 @@ def undo_last_run(library: RekordboxLibrary, history: History) -> list[dict]:
     return results
 
 
+def _load_names(entry: dict, key: str) -> TrackNames | None:
+    # Einträge aus älteren Versionen enthalten noch keine Namen.
+    names = entry.get(key)
+    return TrackNames(**names) if names else None
+
+
 def _undo_entry(library: RekordboxLibrary, entry: dict) -> dict:
     name = entry["track_name"]
     source = Path(entry["target_path"])
@@ -87,6 +100,7 @@ def _undo_entry(library: RekordboxLibrary, entry: dict) -> dict:
         library.move_track(
             content, source, Path(entry["source_path"]),
             add_genre=entry["removed_genre"], remove_genre=entry["added_genre"],
+            names=_load_names(entry, "previous_names"), file_names=_load_names(entry, "previous_file_names"),
         )
     except Exception as e:
         return {"track_name": name, "status": "failed", "error": str(e)}

@@ -12,6 +12,8 @@ DEFAULT_SETTINGS: dict = {
     "genre_hotkeys": [],
     # Nach dem Setzen eines Genres per Taste zum nächsten Track springen.
     "auto_advance": True,
+    # Beim Einsortieren Interpret und Titel bereinigen und die Datei danach benennen.
+    "clean_names": True,
     # Steuert den Begrüßungsbildschirm beim ersten Start.
     "setup_done": False,
 }

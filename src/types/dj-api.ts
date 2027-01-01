@@ -7,6 +7,8 @@ export interface Settings {
   genre_hotkeys: string[];
   /** Nach dem Setzen eines Genres per Taste zum nächsten Track springen */
   auto_advance: boolean;
+  /** Beim Einsortieren Interpret und Titel bereinigen und die Datei danach benennen */
+  clean_names: boolean;
   setup_done: boolean;
 }
 
@@ -17,6 +19,8 @@ export interface GenreSuggestion {
 
 export interface Run {
   date: string;
+  /** Neue Tracks einsortiert oder vorhandene bearbeitet */
+  kind: "sort" | "edit";
   tracks: { track_name: string; genre: string }[];
 }
 
@@ -25,23 +29,50 @@ export interface Progress {
   total: number;
 }
 
-export interface ScanTrack {
+/** Was die App über jeden Track weiß, egal ob neu oder schon einsortiert */
+export interface Track {
   track_name: string;
   track_path: string;
   found_in_rekordbox: boolean;
   detected_genre: string | null;
-  date_added: string;
   content_id: string | null;
   title: string | null;
   artist: string | null;
+  album: string | null;
   bpm: number | null;
   key: string | null;
   /** Länge in Sekunden */
   duration: number | null;
   artwork_path: string | null;
+}
+
+export interface ScanTrack extends Track {
+  date_added: string;
   suggestion: GenreSuggestion | null;
   /** Pfade bereits vorhandener Dateien desselben Tracks */
   duplicates: string[];
+}
+
+export interface FolderTrack extends Track {
+  /** Dateiname ohne Endung */
+  file_stem: string;
+  suggested_names: { title: string | null; artist: string | null; file_stem: string };
+}
+
+export interface Folder {
+  path: string;
+  name: string;
+  track_count: number;
+}
+
+export interface TrackEdit {
+  trackPath: string;
+  title: string;
+  artist: string;
+  /** Dateiname ohne Endung */
+  fileStem: string;
+  /** null, wenn das Genre bleibt wie es ist */
+  genre: string | null;
 }
 
 export interface ScanResult {
@@ -89,6 +120,9 @@ export interface DjApi {
   scan(): Promise<ScanResult>;
   plan(params: PlanParams): Promise<{ plan: PlanItem[] }>;
   execute(params: PlanParams): Promise<{ results: ExecuteResult[] }>;
+  listFolders(): Promise<{ folders: Folder[] }>;
+  scanFolder(folder: string): Promise<{ tracks: FolderTrack[] }>;
+  editTracks(edits: TrackEdit[]): Promise<{ results: ExecuteResult[] }>;
   undo(): Promise<{ results: ExecuteResult[] }>;
   /** Höhen von 0 bis 31 oder null, wenn rekordbox den Track nicht analysiert hat */
   getWaveform(contentId: string): Promise<{ waveform: number[] | null }>;

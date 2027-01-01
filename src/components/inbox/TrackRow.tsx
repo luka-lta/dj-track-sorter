@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatDay } from "@/lib/dates";
-import { displayTitle, DOT, effectiveGenre, folderName, openSuggestion } from "@/lib/tracks";
+import { artistAndAlbum, displayTitle, DOT, effectiveGenre, folderName, openSuggestion } from "@/lib/tracks";
 import type { GenreChoices, ScanTrack } from "@/types/dj-api";
 
 /** Muss für Kopfzeile und Zeilen gleich sein. */
@@ -23,7 +23,7 @@ const GENRE_BUTTON =
 function RowDetails({ track, isHeld }: { track: ScanTrack; isHeld: boolean }) {
   const details: ReactNode[] = [];
   if (isHeld) details.push("Bleibt im Eingang");
-  if (track.artist) details.push(track.artist);
+  details.push(...artistAndAlbum(track));
   if (track.duplicates.length > 0) {
     details.push(
       <span key="duplicate" className="text-warning" title={track.duplicates.join("\n")}>
@@ -55,7 +55,7 @@ function RowDetails({ track, isHeld }: { track: ScanTrack; isHeld: boolean }) {
   );
 }
 
-function GenreMenu({
+export function GenreMenu({
   children,
   knownGenres,
   hotkeys,
@@ -87,7 +87,7 @@ function GenreMenu({
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => onChange(null)}>
               <span className="grow">Auswahl zurücksetzen</span>
-              <span className="text-xs tabular-nums text-muted-foreground">0</span>
+              {hotkeys.length > 0 && <span className="text-xs tabular-nums text-muted-foreground">0</span>}
             </DropdownMenuItem>
           </>
         )}

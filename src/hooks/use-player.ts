@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { displayTitle, toFileUrl } from "@/lib/tracks";
-import type { ScanTrack } from "@/types/dj-api";
+import type { Track } from "@/types/dj-api";
 
 export interface Player {
   audio: HTMLAudioElement;
-  track: ScanTrack | null;
+  track: Track | null;
   isPlaying: boolean;
-  toggle(track: ScanTrack): void;
-  play(track: ScanTrack): void;
+  toggle(track: Track): void;
+  play(track: Track): void;
   seekTo(position: number): void;
   seekBy(offset: number): void;
   stop(): void;
@@ -16,8 +16,8 @@ export interface Player {
 
 export function usePlayer(): Player {
   const audio = useMemo(() => new Audio(), []);
-  const trackRef = useRef<ScanTrack | null>(null);
-  const [track, setTrack] = useState<ScanTrack | null>(null);
+  const trackRef = useRef<Track | null>(null);
+  const [track, setTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
 
   useEffect(() => {
@@ -39,7 +39,7 @@ export function usePlayer(): Player {
     };
   }, [audio]);
 
-  function select(next: ScanTrack | null) {
+  function select(next: Track | null) {
     trackRef.current = next;
     setTrack(next);
   }
@@ -49,13 +49,13 @@ export function usePlayer(): Player {
     audio.play().catch(() => {});
   }
 
-  function play(next: ScanTrack) {
+  function play(next: Track) {
     select(next);
     audio.src = toFileUrl(next.track_path);
     resume();
   }
 
-  function toggle(next: ScanTrack) {
+  function toggle(next: Track) {
     if (trackRef.current?.track_path !== next.track_path) return play(next);
     if (audio.paused) return resume();
     audio.pause();

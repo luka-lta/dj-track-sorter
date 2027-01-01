@@ -21,6 +21,17 @@ function registerIpcHandlers(sidecar, folderWatcher) {
     genre_choices: params.genreChoices,
     selected_tracks: params.selectedTracks,
   }, WRITE_TIMEOUT_MS));
+  ipcMain.handle('dj:list-folders', () => sidecar.send('list_folders'));
+  ipcMain.handle('dj:scan-folder', (_e, folder) => sidecar.send('scan_folder', { folder }));
+  ipcMain.handle('dj:edit-tracks', (_e, edits) => sidecar.send('edit_tracks', {
+    edits: edits.map((edit) => ({
+      track_path: edit.trackPath,
+      title: edit.title,
+      artist: edit.artist,
+      file_stem: edit.fileStem,
+      genre: edit.genre,
+    })),
+  }, WRITE_TIMEOUT_MS));
   ipcMain.handle('dj:undo', () => sidecar.send('undo', {}, WRITE_TIMEOUT_MS));
   ipcMain.handle('dj:get-history', () => sidecar.send('get_history'));
   ipcMain.handle('dj:get-status', () => sidecar.send('get_status'));

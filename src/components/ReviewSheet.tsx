@@ -3,7 +3,7 @@ import { CircleCheck, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { shortPath, trackCount } from "@/lib/tracks";
+import { fileName, shortPath, trackCount } from "@/lib/tracks";
 import type { ExecuteResult, PlanItem, Progress } from "@/types/dj-api";
 
 export interface Review {
@@ -171,7 +171,7 @@ export function ReviewSheet({
                 {isDryRun ? "Probelauf prüfen" : "Einsortieren prüfen"}
               </SheetTitle>
               <SheetDescription className="text-muted-foreground">
-                {isDryRun ? "Es wird nichts verändert." : "Dateien, Genre und Pfad in rekordbox werden angepasst."}
+                {isDryRun ? "Es wird nichts verändert." : "Dateien und die Einträge in rekordbox werden angepasst."}
               </SheetDescription>
             </div>
             <div className="min-h-0 grow overflow-y-auto border-t px-6 py-5">
@@ -197,7 +197,14 @@ export function ReviewSheet({
                               checked={!excluded.has(item.track_name)}
                               onCheckedChange={(checked) => toggle([item], checked === true)}
                             />
-                            <span className="truncate">{review.titles.get(item.track_name)}</span>
+                            <span className="min-w-0">
+                              <span className="block truncate">{review.titles.get(item.track_name)}</span>
+                              {fileName(item.target_path!) !== item.track_name && (
+                                <span className="block truncate text-xs text-muted-foreground" title={item.track_name}>
+                                  Neuer Dateiname: {fileName(item.target_path!)}
+                                </span>
+                              )}
+                            </span>
                           </label>
                         </li>
                       ))}

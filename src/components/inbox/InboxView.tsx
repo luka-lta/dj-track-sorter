@@ -453,7 +453,7 @@ export function InboxView({
               isHeld={held.has(track.track_name)}
               isActive={track === active}
               isSelected={selection.includes(track)}
-              isPlaying={player.isPlaying && player.track?.track_name === track.track_name}
+              isPlaying={player.isPlaying && player.track?.track_path === track.track_path}
               isMenuOpen={menuTrack === track.track_name}
               onSelect={(event) => handleRowMouseDown(event, index)}
               onTogglePlay={() => player.toggle(track)}

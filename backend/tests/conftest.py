@@ -78,6 +78,11 @@ class LibraryFixture:
         with Session(self._engine) as session:
             return session.get(tables.DjmdContent, content_id).FolderPath
 
+    def names(self, content_id: str) -> tuple[str | None, str | None]:
+        with Session(self._engine) as session:
+            content = session.get(tables.DjmdContent, content_id)
+            return content.Title, content.ArtistName
+
     def genres(self, content_id: str) -> list[str]:
         with Session(self._engine) as session:
             return sorted(tag.MyTagName for tag in session.get(tables.DjmdContent, content_id).MyTags)
