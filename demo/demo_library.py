@@ -31,6 +31,8 @@ class DemoTrack:
     title: str | None = None
     artist: str | None = None
     is_imported: bool = True
+    #: Bereits einsortiert. None bedeutet, der Track liegt noch im Eingang.
+    genre: str | None = None
 
 
 TRACKS = (
@@ -43,6 +45,11 @@ TRACKS = (
               "Mira Kant - Vollmond (Original Mix) OUT NOW", "Rave Kanal"),
     DemoTrack("Betonherz.wav", 152, "Betonherz", "Nachtwerk"),
     DemoTrack("Tom Falk - Nicht importiert (Radio Edit) [FREE DL].wav", 145, is_imported=False),
+    DemoTrack("Kortex - Eisenfaust (Extended Mix) [FREE DL].wav", 155,
+              "Kortex - Eisenfaust (Extended Mix) [FREE DL]", "Bass Kanal", genre="Hardtechno"),
+    DemoTrack("Mitternacht.wav", 150, "Mitternacht", "Mira Kant", genre="Hardtechno"),
+    DemoTrack("Luna Voss - Mitternacht.wav", 158, "Mitternacht", "Luna Voss", genre="Hardtechno"),
+    DemoTrack("Nachtwerk_-_Funkenflug_OUT_NOW.wav", 162, "Nachtwerk - Funkenflug OUT NOW", genre="Schranz"),
 )
 
 
@@ -50,7 +57,9 @@ def create_library(root: Path) -> Path:
     """Liefert das Profilverzeichnis für die App."""
     library = LibraryFixture(root)
     for number, track in enumerate(TRACKS):
-        path = library.neu_dir / track.file_name
+        folder = library.dj_root / track.genre if track.genre else library.neu_dir
+        folder.mkdir(exist_ok=True)
+        path = folder / track.file_name
         if track.is_imported:
             _import_track(library, f"demo{number}", track, path)
         _write_kick_loop(path, track.bpm)
@@ -70,7 +79,7 @@ def _import_track(library: LibraryFixture, content_id: str, track: DemoTrack, pa
     analysis.parent.mkdir(parents=True)
     analysis.write_bytes(make_analysis(track.file_name))
     library.add_track(
-        content_id, path, AnalysisDataPath=f"/PIONEER/USBANLZ/{content_id}/ANLZ0000.DAT", **columns,
+        content_id, path, track.genre, AnalysisDataPath=f"/PIONEER/USBANLZ/{content_id}/ANLZ0000.DAT", **columns,
     )
 
 

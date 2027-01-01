@@ -20,8 +20,10 @@ Die Genres stammen aus der MyTag-Kategorie `Genre` in rekordbox.
 - **Duplikat-Hinweis**, wenn ein Track unter anderem Namen oder in anderem Format schon existiert
 - **Namen aufräumen**: Beim Einsortieren wird aus `Artist - Titel (Extended Mix) [FREE DL].mp3` die Datei
   `Titel (Extended Mix).mp3`, Interpret und Titel landen in rekordbox und in den Metadaten der Datei
+- **Bibliothek**: Bereits sortierte oder beliebige andere Ordner einlesen und Titel, Interpret, Dateiname und
+  Genre direkt in der Liste ändern, auf Wunsch mit aufgeräumten Namen als Vorschlag
 - **Verlauf**: Die letzten 20 Durchgänge lassen sich nacheinander zurücknehmen
-- **Probelauf** in den Einstellungen simuliert das Einsortieren, ohne etwas zu ändern
+- **Probelauf** in den Einstellungen simuliert Einsortieren und Bearbeiten, ohne etwas zu ändern
 
 ## Tasten
 

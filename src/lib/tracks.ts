@@ -1,4 +1,4 @@
-import type { GenreChoices, ScanTrack, Settings } from "@/types/dj-api";
+import type { GenreChoices, ScanTrack, Settings, Track } from "@/types/dj-api";
 
 /** Genres liegen auf den Tasten 1 bis 9. */
 export const HOTKEY_COUNT = 9;
@@ -36,12 +36,12 @@ export function formatDuration(seconds: number) {
   return `${Math.floor(total / SECONDS_PER_MINUTE)}:${rest}`;
 }
 
-export function displayTitle(track: ScanTrack) {
+export function displayTitle(track: Track) {
   return track.title ?? track.track_name;
 }
 
 /** Interpret und Album. Singles tragen oft den Titel als Album, das wäre doppelt. */
-export function artistAndAlbum(track: ScanTrack): string[] {
+export function artistAndAlbum(track: Track): string[] {
   const album = track.album === track.title ? null : track.album;
   return [track.artist, album].filter((text) => text !== null);
 }
@@ -70,7 +70,7 @@ export function matchesFilter(track: ScanTrack, filter: TrackFilter, choices: Ge
   }
 }
 
-export function matchesSearch(track: ScanTrack, search: string) {
+export function matchesSearch(track: Track, search: string) {
   const text = `${track.track_name} ${track.title ?? ""} ${track.artist ?? ""} ${track.album ?? ""}`.toLowerCase();
   return search.toLowerCase().split(/\s+/).every((term) => text.includes(term));
 }

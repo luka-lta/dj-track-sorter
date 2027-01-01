@@ -10,6 +10,10 @@ from naming import TrackNames
 #: Anzahl der Läufe, die sich rückgängig machen lassen.
 MAX_RUNS = 20
 
+#: Art eines Laufs: neue Tracks einsortiert oder vorhandene bearbeitet
+KIND_SORT = "sort"
+KIND_EDIT = "edit"
+
 
 class History:
     """Protokolliert verschobene Tracks, damit Läufe rückgängig gemacht werden können."""
@@ -26,10 +30,10 @@ class History:
         """Liefert die ID eines neuen Laufs. Gespeichert wird er erst mit dem ersten Track."""
         return datetime.datetime.now().isoformat()
 
-    def record(self, run_id: str, entry: dict) -> None:
+    def record(self, run_id: str, entry: dict, kind: str = KIND_SORT) -> None:
         runs = self.load_runs()
         if not runs or runs[-1]["id"] != run_id:
-            runs.append({"id": run_id, "entries": []})
+            runs.append({"id": run_id, "kind": kind, "entries": []})
         runs[-1]["entries"].append(entry)
         self._save(runs[-MAX_RUNS:])
 
@@ -45,6 +49,8 @@ class History:
         return [
             {
                 "date": run["id"],
+                # Läufe aus älteren Versionen haben keine Art, damals gab es nur das Einsortieren.
+                "kind": run.get("kind", KIND_SORT),
                 "tracks": [
                     {"track_name": Path(entry["target_path"]).name, "genre": Path(entry["target_path"]).parent.name}
                     for entry in run["entries"]

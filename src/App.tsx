@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Database, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { Deck } from "@/components/Deck";
+import { FolderView } from "@/components/folder/FolderView";
 import { HistoryView } from "@/components/HistoryView";
 import { InboxSkeleton, InboxView } from "@/components/inbox/InboxView";
 import { Message } from "@/components/Message";
@@ -10,11 +11,12 @@ import { SettingsView } from "@/components/settings/SettingsView";
 import { WelcomeView } from "@/components/settings/WelcomeView";
 import { Sidebar, type GenreEntry, type View } from "@/components/Sidebar";
 import { Button } from "@/components/ui/button";
+import { useFolder } from "@/hooks/use-folder";
 import { useLibrary, type Library } from "@/hooks/use-library";
 import { usePlayer } from "@/hooks/use-player";
 import { useRekordboxStatus } from "@/hooks/use-rekordbox-status";
 import { displayTitle, effectiveGenre, hotkeyGenres } from "@/lib/tracks";
-import type { ScanTrack } from "@/types/dj-api";
+import type { ScanTrack, Track } from "@/types/dj-api";
 
 function useGenreEntries({ settings, scan, choices, held }: Library): GenreEntry[] {
   return useMemo(() => {
@@ -37,12 +39,13 @@ function useGenreEntries({ settings, scan, choices, held }: Library): GenreEntry
 
 export function App() {
   const library = useLibrary();
+  const folder = useFolder(library.editTracks);
   const player = usePlayer();
   const isRekordboxRunning = useRekordboxStatus(library.isBusy);
   const genres = useGenreEntries(library);
   const [view, setView] = useState<View>("inbox");
   const [genreFilter, setGenreFilter] = useState<string | null>(null);
-  const [activeTrack, setActiveTrack] = useState<ScanTrack | null>(null);
+  const [activeTrack, setActiveTrack] = useState<Track | null>(null);
   const [pulse, setPulse] = useState<{ genre: string; key: number } | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [hasCrashed, setHasCrashed] = useState(false);
@@ -70,6 +73,8 @@ export function App() {
   function changeView(next: View) {
     setView(next);
     setGenreFilter(null);
+    // Der Eingang meldet seinen aktiven Track selbst, sobald er wieder zu sehen ist.
+    if (next !== "inbox") setActiveTrack(null);
   }
 
   function assign(entries: [ScanTrack, string | null][]) {
@@ -162,14 +167,29 @@ export function App() {
             onOpenSettings={() => changeView("settings")}
           />
         )}
+        {phase.name === "ready" && settings && view === "library" && (
+          <FolderView
+            folder={folder}
+            settings={settings}
+            player={player}
+            isRekordboxRunning={isRekordboxRunning === true}
+            onActiveChange={setActiveTrack}
+          />
+        )}
         {phase.name === "ready" && view === "history" && (
-          <HistoryView isRekordboxRunning={isRekordboxRunning === true} onUndo={library.undo} />
+          <HistoryView
+            isRekordboxRunning={isRekordboxRunning === true}
+            onUndo={() => {
+              player.stop();
+              return library.undo();
+            }}
+          />
         )}
         {phase.name === "ready" && settings && view === "settings" && (
           <SettingsView settings={settings} onChange={library.updateSettings} onSyncGenres={library.syncGenres} />
         )}
       </main>
-      {tracks.length > 0 && <Deck player={player} preview={activeTrack} />}
+      {(tracks.length > 0 || folder.tracks.length > 0) && <Deck player={player} preview={activeTrack} />}
       {review && (
         <ReviewSheet
           review={review}

@@ -32,7 +32,7 @@ function RunEntry({ run, onUndo }: { run: Run; onUndo?: () => void }) {
         <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-90" />
         <div className="min-w-0 grow">
           <p>
-            {trackCount(run.tracks.length)}
+            {trackCount(run.tracks.length)} {run.kind === "edit" ? "bearbeitet" : "einsortiert"}
             <span className="ml-2 text-muted-foreground">{formatDayAndTime(run.date)}</span>
           </p>
           <p className="truncate text-xs leading-5 text-muted-foreground">{genreSummary(run)}</p>
@@ -67,10 +67,10 @@ function notifyUndone(results: ExecuteResult[]) {
   const restored = results.filter((result) => result.status === "restored").length;
   const problems = results.filter((result) => result.status !== "restored");
   if (problems.length === 0) {
-    toast.success(`${trackCount(restored)} zurück im Eingang`);
+    toast.success(`${trackCount(restored)} wiederhergestellt`);
     return;
   }
-  toast.warning(`${restored} von ${trackCount(results.length)} zurück im Eingang`, {
+  toast.warning(`${restored} von ${trackCount(results.length)} wiederhergestellt`, {
     description: `${problems[0].track_name}: ${problems[0].error}`,
     duration: Infinity,
     closeButton: true,
@@ -117,8 +117,8 @@ export function HistoryView({
     <>
       <ViewHeader title="Verlauf" description="Die letzten 20 Durchgänge lassen sich nacheinander zurücknehmen" />
       {runs?.length === 0 && (
-        <Message icon={<History />} title="Noch nichts einsortiert">
-          Nach dem ersten Durchgang siehst du hier, welcher Track wohin gewandert ist.
+        <Message icon={<History />} title="Noch nichts geändert">
+          Nach dem ersten Durchgang siehst du hier, welche Tracks einsortiert oder bearbeitet wurden.
         </Message>
       )}
       {runs && runs.length > 0 && (
@@ -132,9 +132,9 @@ export function HistoryView({
         <Dialog open={isConfirming} onOpenChange={(open) => !isUndoing && setIsConfirming(open)}>
           <DialogContent showCloseButton={false}>
             <DialogHeader>
-              <DialogTitle>{trackCount(runs[0].tracks.length)} zurückholen?</DialogTitle>
+              <DialogTitle>{trackCount(runs[0].tracks.length)} zurücksetzen?</DialogTitle>
               <DialogDescription className="text-pretty">
-                Die Dateien wandern zurück in den Eingang, Namen, Genre und Pfad werden wie vorher gesetzt.
+                Dateien, Namen, Genre und Pfad werden so wiederhergestellt, wie sie vor diesem Durchgang waren.
               </DialogDescription>
             </DialogHeader>
             {isRekordboxRunning && <p className="text-warning">rekordbox läuft noch. Beende es zuerst.</p>}
@@ -143,7 +143,7 @@ export function HistoryView({
                 Abbrechen
               </Button>
               <Button disabled={isUndoing || isRekordboxRunning} onClick={undo}>
-                {isUndoing ? "Wird zurückgeholt" : "Zurückholen"}
+                {isUndoing ? "Wird zurückgesetzt" : "Zurücksetzen"}
               </Button>
             </DialogFooter>
           </DialogContent>

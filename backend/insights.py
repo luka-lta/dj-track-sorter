@@ -57,18 +57,18 @@ def list_audio_files(directory: Path) -> list[Path]:
 
 def load_clean_names(track: Path, content) -> TrackNames:
     """Interpret und Titel aus rekordbox, ersatzweise aus der Datei oder ihrem Namen."""
-    tags = _known_tags(track, content)
+    tags = load_known_tags(track, content)
     return clean_names(track.stem, tags.title, tags.artist)
 
 
-def _known_tags(track: Path, content) -> FileTags:
+def load_known_tags(track: Path, content) -> FileTags:
     if content is None:
         return read_file_tags(track)
     return FileTags(content.Title or None, content.ArtistName or None, content.AlbumName or None)
 
 
 def track_metadata(track: Path, content, share_directory: Path | None, is_cleaning: bool) -> dict:
-    tags = _known_tags(track, content)
+    tags = load_known_tags(track, content)
     names = clean_names(track.stem, tags.title, tags.artist) if is_cleaning else tags
     texts = {"title": names.title, "artist": names.artist, "album": tags.album}
     if content is None:

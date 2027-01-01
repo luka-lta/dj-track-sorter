@@ -1,19 +1,19 @@
 import { Disc3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toFileUrl } from "@/lib/tracks";
-import type { ScanTrack } from "@/types/dj-api";
+import type { Track } from "@/types/dj-api";
 
 const HUE_STEPS = 12;
 const DEGREES_PER_STEP = 360 / HUE_STEPS;
 
 /** Gleicher Artist, gleicher Farbton: hilft beim Wiedererkennen von Tracks ohne Cover. */
-function coverHue(track: ScanTrack) {
+function coverHue(track: Track) {
   const text = track.artist ?? track.track_name;
   const sum = [...text].reduce((total, char) => total + char.charCodeAt(0), 0);
   return (sum % HUE_STEPS) * DEGREES_PER_STEP;
 }
 
-export function Cover({ track, className }: { track: ScanTrack; className?: string }) {
+export function Cover({ track, className }: { track: Track; className?: string }) {
   if (track.artwork_path) {
     return (
       <img

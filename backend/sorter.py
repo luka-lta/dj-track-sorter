@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Callable
 
 import insights
-from history import History
+from history import KIND_SORT, History
 from library import RekordboxLibrary
 from naming import TrackNames, to_file_name
 
@@ -121,6 +121,7 @@ def execute_plan(
     plan_items: list[dict],
     history: History,
     on_progress: Callable[[int, int], None],
+    kind: str = KIND_SORT,
 ) -> list[dict]:
     """Führt den Plan Track für Track aus. Ein fehlgeschlagener Track stoppt die übrigen nicht."""
     results: list[dict] = []
@@ -157,7 +158,7 @@ def execute_plan(
             "removed_genre": change.removed_genre,
             "previous_names": asdict(change.previous_names) if change.previous_names else None,
             "previous_file_names": asdict(change.previous_file_names) if change.previous_file_names else None,
-        })
+        }, kind)
         results.append({"track_name": name, "status": "moved"})
 
     on_progress(len(pending), len(pending))

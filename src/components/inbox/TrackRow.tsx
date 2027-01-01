@@ -55,7 +55,7 @@ function RowDetails({ track, isHeld }: { track: ScanTrack; isHeld: boolean }) {
   );
 }
 
-function GenreMenu({
+export function GenreMenu({
   children,
   knownGenres,
   hotkeys,
@@ -87,7 +87,7 @@ function GenreMenu({
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => onChange(null)}>
               <span className="grow">Auswahl zurücksetzen</span>
-              <span className="text-xs tabular-nums text-muted-foreground">0</span>
+              {hotkeys.length > 0 && <span className="text-xs tabular-nums text-muted-foreground">0</span>}
             </DropdownMenuItem>
           </>
         )}

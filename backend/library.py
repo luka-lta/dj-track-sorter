@@ -49,7 +49,8 @@ class RekordboxLibrary:
 
         `names` landet in rekordbox, `file_names` in den Metadaten der Datei.
         """
-        if target.exists():
+        # Beim Umbenennen kann das Ziel die Datei selbst sein, etwa wenn sich nur Großbuchstaben ändern.
+        if target.exists() and not target.samefile(source):
             raise LibraryError(f"Zieldatei existiert bereits: {target}")
         target.parent.mkdir(parents=True, exist_ok=True)
         analysis = AnalysisFiles(self._analysis_directory(content))

@@ -76,7 +76,7 @@ export function SettingsView({
             <SwitchField
               id="dry-run"
               label="Probelauf"
-              description="Einsortieren wird nur simuliert, Dateien und rekordbox bleiben unverändert."
+              description="Einsortieren und Bearbeiten werden nur simuliert, Dateien und rekordbox bleiben unverändert."
               checked={settings.dry_run}
               onChange={(dry_run) => onChange({ dry_run })}
             />

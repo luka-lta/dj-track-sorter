@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { ExecuteResult, GenreChoices, ScanResult, ScanTrack, Settings } from "@/types/dj-api";
+import type { ExecuteResult, GenreChoices, ScanResult, ScanTrack, Settings, TrackEdit } from "@/types/dj-api";
 
 type Phase = { name: "loading" } | { name: "error"; message: string } | { name: "ready" };
 
@@ -117,6 +117,7 @@ export function useLibrary() {
     setHeld,
     execute: (selectedTracks: string[]) =>
       run(() => window.djApi.execute({ genreChoices: choices, selectedTracks })),
+    editTracks: (edits: TrackEdit[]) => run(() => window.djApi.editTracks(edits)),
     undo: () => run(() => window.djApi.undo()),
   };
 }
