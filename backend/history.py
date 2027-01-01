@@ -10,9 +10,10 @@ from naming import TrackNames
 #: Anzahl der Läufe, die sich rückgängig machen lassen.
 MAX_RUNS = 20
 
-#: Art eines Laufs: neue Tracks einsortiert oder vorhandene bearbeitet
+#: Art eines Laufs: neue Tracks einsortiert, vorhandene bearbeitet oder Cover ergänzt
 KIND_SORT = "sort"
 KIND_EDIT = "edit"
+KIND_COVER = "cover"
 
 
 class History:
@@ -97,6 +98,9 @@ def _undo_entry(library: RekordboxLibrary, entry: dict) -> dict:
 
     try:
         content = library.load_content(entry["content_id"]) if entry["content_id"] else None
+        if entry.get("added_cover"):
+            library.remove_cover(content, source)
+            return {"track_name": name, "status": "restored"}
         library.move_track(
             content, source, Path(entry["source_path"]),
             add_genre=entry["removed_genre"], remove_genre=entry["added_genre"],

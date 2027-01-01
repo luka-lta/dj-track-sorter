@@ -19,8 +19,8 @@ export interface GenreSuggestion {
 
 export interface Run {
   date: string;
-  /** Neue Tracks einsortiert oder vorhandene bearbeitet */
-  kind: "sort" | "edit";
+  /** Neue Tracks einsortiert, vorhandene bearbeitet oder Cover ergänzt */
+  kind: "sort" | "edit" | "cover";
   tracks: { track_name: string; genre: string }[];
 }
 
@@ -83,6 +83,26 @@ export interface LibraryCheck {
   missing: MissingTrack[];
   not_imported: Track[];
   low_quality: Track[];
+}
+
+export interface CoverlessTrack extends Track {
+  /** Suchbegriff oder null, wenn für eine Suche der Interpret fehlt */
+  query: string | null;
+}
+
+export interface CoverMatch {
+  cover_id: string;
+  title: string;
+  artist: string;
+  album: string | null;
+  /** Auch die Fassung stimmt überein, nicht nur Interpret und Titel */
+  is_exact: boolean;
+  /** Bild als Data-URL */
+  preview: string;
+}
+
+export interface CoverResult extends ExecuteResult {
+  track_path: string;
 }
 
 export interface Backup {
@@ -149,6 +169,10 @@ export interface DjApi {
   scanFolder(folder: string): Promise<{ tracks: FolderTrack[] }>;
   editTracks(edits: TrackEdit[]): Promise<{ results: ExecuteResult[] }>;
   checkLibrary(): Promise<LibraryCheck>;
+  listMissingCovers(): Promise<{ tracks: CoverlessTrack[] }>;
+  /** Schickt Interpret und Titel an Deezer */
+  findCover(track: { query: string; title: string | null; artist: string | null }): Promise<CoverMatch | null>;
+  addCovers(covers: { trackPath: string; coverId: string }[]): Promise<{ results: CoverResult[] }>;
   listBackups(): Promise<{ backups: Backup[] }>;
   restoreBackup(id: string): Promise<{ restored: boolean }>;
   /** Zeigt die Datei im Finder oder Explorer */

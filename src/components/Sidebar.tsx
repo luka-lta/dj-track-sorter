@@ -3,7 +3,7 @@ import { FolderPen, History, Inbox, ListChecks, Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hasDraggedTracks, readDraggedTracks } from "@/lib/drag";
 
-export type View = "inbox" | "library" | "check" | "history" | "settings";
+export type View = "inbox" | "library" | "check" | "covers" | "history" | "settings";
 
 export interface GenreEntry {
   name: string;
@@ -157,7 +157,7 @@ export function Sidebar({
         <NavItem
           icon={<ListChecks />}
           label="Prüfen"
-          isCurrent={view === "check"}
+          isCurrent={view === "check" || view === "covers"}
           onClick={() => onViewChange("check")}
         />
         <NavItem

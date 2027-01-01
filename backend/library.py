@@ -1,14 +1,23 @@
 from __future__ import annotations
 
 import datetime
+import hashlib
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 from uuid import uuid4
 
 from analysis import AnalysisFiles
-from file_tags import write_file_tags
+from covers import Cover
+from file_tags import has_cover, write_cover, write_file_tags
 from naming import TrackNames
+
+
+#: Länge des ersten Ordnernamens, unter dem rekordbox die Cover ablegt
+ARTWORK_PREFIX_LENGTH = 3
+
+COVER_FILE_NAMES = {"large": "artwork.jpg", "medium": "artwork_m.jpg", "small": "artwork_s.jpg"}
 
 
 class LibraryError(Exception):
@@ -83,6 +92,65 @@ class RekordboxLibrary:
             finally:
                 shutil.move(str(target), str(source))
             raise
+
+    def add_cover(self, content, track: Path, cover: Cover) -> None:
+        """Schreibt das Cover in die Datei und rekordbox. Bei Fehlern bleibt alles beim Alten."""
+        if has_cover(track) or (content is not None and content.ImagePath):
+            raise LibraryError("Track hat schon ein Cover")
+        write_cover(track, cover.large)
+        if content is None:
+            return
+        try:
+            self._add_artwork(content, cover)
+            self._db.commit()
+        except Exception:
+            try:
+                self._db.rollback()
+                self._delete_artwork_files(content)
+            finally:
+                write_cover(track, None)
+            raise
+
+    def remove_cover(self, content, track: Path) -> None:
+        """Nimmt `add_cover` zurück."""
+        if content is not None and content.ImagePath:
+            from pyrekordbox.db6 import tables
+
+            for file in self._db.query(tables.ContentFile).filter_by(ContentID=content.ID, Path=content.ImagePath):
+                self._db.delete(file)
+            content.ImagePath = ""
+            self._db.commit()
+            self._delete_artwork_files(content)
+        write_cover(track, None)
+
+    def _add_artwork(self, content, cover: Cover) -> None:
+        from pyrekordbox.db6 import tables
+
+        directory = self._artwork_directory(content)
+        directory.mkdir(parents=True, exist_ok=True)
+        for size, name in COVER_FILE_NAMES.items():
+            (directory / name).write_bytes(getattr(cover, size))
+
+        path = directory / COVER_FILE_NAMES["large"]
+        image_path = f"/{path.relative_to(self._db.share_directory).as_posix()}"
+        now = datetime.datetime.now()
+        content.ImagePath = image_path
+        self._db.add(tables.ContentFile.create(
+            ID=f"{content.UUID}_{quote(image_path, safe='')}", ContentID=content.ID, Path=image_path,
+            Hash=hashlib.md5(cover.large).hexdigest(), Size=len(cover.large), rb_local_path=path.as_posix(),
+            UUID=str(uuid4()), created_at=now, updated_at=now,
+        ))
+
+    def _artwork_directory(self, content) -> Path:
+        if not content.UUID or self._db.share_directory is None:
+            raise LibraryError("Cover-Ordner von rekordbox nicht gefunden")
+        prefix, rest = content.UUID[:ARTWORK_PREFIX_LENGTH], content.UUID[ARTWORK_PREFIX_LENGTH:]
+        return self._db.share_directory / "PIONEER" / "Artwork" / prefix / rest
+
+    def _delete_artwork_files(self, content) -> None:
+        directory = self._artwork_directory(content)
+        for name in COVER_FILE_NAMES.values():
+            (directory / name).unlink(missing_ok=True)
 
     def _analysis_directory(self, content) -> Path | None:
         if content is None or not content.AnalysisDataPath or self._db.share_directory is None:

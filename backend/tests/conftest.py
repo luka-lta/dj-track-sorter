@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from pyrekordbox import Rekordbox6Database
@@ -66,7 +67,7 @@ class LibraryFixture:
         path.write_bytes(b"audio")
         self._insert(tables.DjmdContent(
             ID=content_id, FolderPath=str(path.resolve()), FileNameL=path.name,
-            created_at=NOW, updated_at=NOW, **columns,
+            created_at=NOW, updated_at=NOW, **{"UUID": str(uuid4()), **columns},
         ))
         if genre:
             self._insert(tables.DjmdSongMyTag(
