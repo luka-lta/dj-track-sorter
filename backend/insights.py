@@ -9,6 +9,7 @@ from pathlib import Path
 
 from file_tags import FileTags, read_file_tags
 from naming import TrackNames, clean_names, to_file_name
+from quality import load_quality
 
 AUDIO_EXTENSIONS = {".mp3", ".m4a", ".mp4", ".flac", ".wav", ".aiff", ".aif"}
 
@@ -70,7 +71,11 @@ def load_known_tags(track: Path, content) -> FileTags:
 def track_metadata(track: Path, content, share_directory: Path | None, is_cleaning: bool) -> dict:
     tags = load_known_tags(track, content)
     names = clean_names(track.stem, tags.title, tags.artist) if is_cleaning else tags
-    texts = {"title": names.title, "artist": names.artist, "album": tags.album}
+    quality = load_quality(track, content.BitRate if content else None)
+    texts = {
+        "title": names.title, "artist": names.artist, "album": tags.album,
+        "bitrate": quality.bitrate, "is_low_quality": quality.is_low,
+    }
     if content is None:
         return {
             **texts, "content_id": None, "bpm": None,

@@ -3,7 +3,7 @@ import { CircleCheck, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { fileName, shortPath, trackCount } from "@/lib/tracks";
+import { fileName, parentFolder, shortPath, trackCount } from "@/lib/tracks";
 import type { ExecuteResult, PlanItem, Progress } from "@/types/dj-api";
 
 export interface Review {
@@ -21,10 +21,6 @@ function groupByGenre(items: PlanItem[]) {
     groups.set(genre, [...(groups.get(genre) ?? []), item]);
   }
   return [...groups].sort(([a], [b]) => a.localeCompare(b, "de"));
-}
-
-function parentFolder(path: string) {
-  return path.replace(/[\\/][^\\/]*$/, "");
 }
 
 function Leftovers({ conflicts, stayCount, titles }: {

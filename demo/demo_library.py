@@ -15,6 +15,7 @@ sys.path[:0] = [str(BACKEND), str(BACKEND / "tests")]
 from conftest import LibraryFixture  # noqa: E402
 from settings import save_settings  # noqa: E402
 from test_clean_execute import make_analysis  # noqa: E402
+from test_file_tags import make_mp3  # noqa: E402
 
 SAMPLE_RATE = 22050
 DURATION_SECONDS = 30
@@ -64,10 +65,25 @@ def create_library(root: Path) -> Path:
             _import_track(library, f"demo{number}", track, path)
         _write_kick_loop(path, track.bpm)
 
+    _add_problems(library)
+
     profile = root / "profile"
     settings = json.loads(library.settings_path.read_text())
     save_settings(profile / "settings.json", {**settings, "setup_done": True})
     return profile
+
+
+def _add_problems(library: LibraryFixture) -> None:
+    """Je ein Beispiel für jeden Fund der Ansicht „Prüfen“."""
+    hardtechno, schranz = library.dj_root / "Hardtechno", library.dj_root / "Schranz"
+    library.add_artist("copy", "Mira Kant")
+    for content_id, name in (("copy1", "Mitternacht (Live).mp3"), ("copy2", "Mira Kant - Mitternacht (Live).mp3")):
+        make_mp3(library.add_track(
+            content_id, hardtechno / name, "Hardtechno", Title="Mitternacht (Live)", ArtistID="copy",
+        ))
+    make_mp3(library.add_track("misplaced", schranz / "Falsch abgelegt.mp3", "Hardtechno", Title="Falsch abgelegt"))
+    library.add_track("missing", schranz / "Verschwunden.mp3", "Schranz", Title="Verschwunden").unlink()
+    make_mp3(schranz / "Nie importiert.mp3")
 
 
 def _import_track(library: LibraryFixture, content_id: str, track: DemoTrack, path: Path) -> None:

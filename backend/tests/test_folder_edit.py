@@ -41,9 +41,10 @@ def test_list_folders_counts_tracks_and_leaves_out_inbox(library_fixture, sorted
     lib.add_track("c2", lib.neu_dir / "neu.mp3")
     (lib.dj_root / "Leer").mkdir()
 
-    folders = dispatch("list_folders", {}, lib.deps)["folders"]
+    result = dispatch("list_folders", {}, lib.deps)
 
-    assert folders == [{"path": str(lib.dj_root / "Schranz"), "name": "Schranz", "track_count": 1}]
+    assert result["root"]["track_count"] == 1
+    assert result["folders"] == [{"path": str(lib.dj_root / "Schranz"), "name": "Schranz", "track_count": 1}]
 
 
 def test_scan_folder_returns_current_and_suggested_names(library_fixture, sorted_track):

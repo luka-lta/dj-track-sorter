@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { pruneDrafts, withoutBlanks, type Draft, type Drafts } from "@/lib/drafts";
+import { currentValues, pruneDrafts, withoutBlanks, type Draft, type Drafts } from "@/lib/drafts";
 import { trackCount } from "@/lib/tracks";
 import type { ExecuteResult, FolderTrack, TrackEdit } from "@/types/dj-api";
 
@@ -13,7 +13,9 @@ function notifySaved(results: ExecuteResult[]) {
     return;
   }
   if (failed.length === 0) {
-    toast.success(`${trackCount(results.length)} gespeichert`, { description: "Im Verlauf lässt es sich zurücknehmen." });
+    toast.success(`${trackCount(results.length)} gespeichert`, {
+      description: "Im Verlauf lässt es sich zurücknehmen.",
+    });
     return;
   }
   toast.warning(`${results.length - failed.length} von ${trackCount(results.length)} gespeichert`, {
@@ -28,6 +30,8 @@ export function useFolder(editTracks: (edits: TrackEdit[]) => Promise<ExecuteRes
   const [path, setPath] = useState<string | null>(null);
   const [tracks, setTracks] = useState<FolderTrack[]>([]);
   const [drafts, setDrafts] = useState<Drafts>(new Map());
+  const [search, setSearch] = useState("");
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   // Ein langsamer Scan darf einen inzwischen gewählten anderen Ordner nicht überschreiben.
@@ -38,6 +42,8 @@ export function useFolder(editTracks: (edits: TrackEdit[]) => Promise<ExecuteRes
     setPath(null);
     setTracks([]);
     setDrafts(new Map());
+    setSearch("");
+    setPicked(new Set());
     setIsLoading(false);
   }
 
@@ -56,9 +62,10 @@ export function useFolder(editTracks: (edits: TrackEdit[]) => Promise<ExecuteRes
     }
   }
 
-  async function open(folder: string) {
+  async function open(folder: string, initialSearch = "") {
     close();
     setPath(folder);
+    setSearch(initialSearch);
     setIsLoading(true);
     await scan(folder);
   }
@@ -67,6 +74,19 @@ export function useFolder(editTracks: (edits: TrackEdit[]) => Promise<ExecuteRes
     const next = new Map(drafts);
     for (const [track, draft] of entries) next.set(track.track_path, draft);
     setDrafts(pruneDrafts(next, tracks));
+  }
+
+  /** Setzt das Genre als Entwurf, gespeichert wird es mit den übrigen Änderungen. */
+  function assignGenre(targets: FolderTrack[], genre: string | null) {
+    change(
+      targets.map((track) => [
+        track,
+        {
+          ...(drafts.get(track.track_path) ?? currentValues(track)),
+          genre: genre === track.detected_genre ? null : genre,
+        },
+      ]),
+    );
   }
 
   async function save() {
@@ -89,11 +109,17 @@ export function useFolder(editTracks: (edits: TrackEdit[]) => Promise<ExecuteRes
     path,
     tracks,
     drafts,
+    search,
+    /** Pfade der angehakten Tracks */
+    picked,
     isLoading,
     isSaving,
     open,
     close,
     change,
+    assignGenre,
+    setSearch,
+    setPicked,
     save,
     discard: () => setDrafts(new Map()),
     refresh: async () => {

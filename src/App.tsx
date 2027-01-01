@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Database, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { Deck } from "@/components/Deck";
+import { CheckView } from "@/components/check/CheckView";
 import { FolderView } from "@/components/folder/FolderView";
 import { HistoryView } from "@/components/HistoryView";
 import { InboxSkeleton, InboxView } from "@/components/inbox/InboxView";
@@ -15,7 +16,7 @@ import { useFolder } from "@/hooks/use-folder";
 import { useLibrary, type Library } from "@/hooks/use-library";
 import { usePlayer } from "@/hooks/use-player";
 import { useRekordboxStatus } from "@/hooks/use-rekordbox-status";
-import { displayTitle, effectiveGenre, hotkeyGenres } from "@/lib/tracks";
+import { displayTitle, effectiveGenre, hotkeyGenres, isInside, parentFolder } from "@/lib/tracks";
 import type { ScanTrack, Track } from "@/types/dj-api";
 
 function useGenreEntries({ settings, scan, choices, held }: Library): GenreEntry[] {
@@ -127,7 +128,28 @@ export function App() {
     }
   }
 
+  /** Öffnet alle Ordner und sucht darin nach der Datei. */
+  function editInLibrary(track: Track) {
+    if (!settings) return;
+    if (folder.drafts.size > 0) {
+      toast.warning("In der Bibliothek sind noch Änderungen offen", {
+        description: "Speichere oder verwirf sie zuerst.",
+      });
+      return;
+    }
+    // Duplikate können auch außerhalb des Musikordners liegen.
+    const isInRoot = isInside(track.track_path, settings.dj_root) && !isInside(track.track_path, settings.neu_dir);
+    folder.open(isInRoot ? settings.dj_root : parentFolder(track.track_path), track.track_name);
+    changeView("library");
+  }
+
   function dropTracks(genre: string, names: string[]) {
+    if (view === "library") {
+      // In der Bibliothek kommen Dateinamen mehrfach vor, dort werden Pfade gezogen.
+      folder.assignGenre(folder.tracks.filter((track) => names.includes(track.track_path)), genre);
+      setPulse((prev) => ({ genre, key: (prev?.key ?? 0) + 1 }));
+      return;
+    }
     assign(tracks.filter((track) => names.includes(track.track_name)).map((track) => [track, genre]));
   }
 
@@ -176,6 +198,7 @@ export function App() {
             onActiveChange={setActiveTrack}
           />
         )}
+        {phase.name === "ready" && view === "check" && <CheckView player={player} onEdit={editInLibrary} />}
         {phase.name === "ready" && view === "history" && (
           <HistoryView
             isRekordboxRunning={isRekordboxRunning === true}
@@ -186,10 +209,16 @@ export function App() {
           />
         )}
         {phase.name === "ready" && settings && view === "settings" && (
-          <SettingsView settings={settings} onChange={library.updateSettings} onSyncGenres={library.syncGenres} />
+          <SettingsView
+            settings={settings}
+            isRekordboxRunning={isRekordboxRunning === true}
+            onChange={library.updateSettings}
+            onSyncGenres={library.syncGenres}
+            onRestoreBackup={library.restoreBackup}
+          />
         )}
       </main>
-      {(tracks.length > 0 || folder.tracks.length > 0) && <Deck player={player} preview={activeTrack} />}
+      {(tracks.length > 0 || folder.tracks.length > 0 || player.track) && <Deck player={player} preview={activeTrack} />}
       {review && (
         <ReviewSheet
           review={review}

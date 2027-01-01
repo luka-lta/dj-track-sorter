@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatDay } from "@/lib/dates";
-import { artistAndAlbum, displayTitle, DOT, effectiveGenre, folderName, openSuggestion } from "@/lib/tracks";
+import { artistAndAlbum, displayTitle, DOT, effectiveGenre, folderName, openSuggestion, qualityLabel } from "@/lib/tracks";
 import type { GenreChoices, ScanTrack } from "@/types/dj-api";
 
 /** Muss für Kopfzeile und Zeilen gleich sein. */
@@ -28,6 +28,13 @@ function RowDetails({ track, isHeld }: { track: ScanTrack; isHeld: boolean }) {
     details.push(
       <span key="duplicate" className="text-warning" title={track.duplicates.join("\n")}>
         Schon vorhanden in {folderName(track.duplicates[0])}
+      </span>,
+    );
+  }
+  if (track.is_low_quality) {
+    details.push(
+      <span key="quality" className="text-warning" title="Niedrige Bitrate, auf großen Anlagen hörbar">
+        {qualityLabel(track)}
       </span>,
     );
   }

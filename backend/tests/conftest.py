@@ -8,6 +8,7 @@ from pyrekordbox import Rekordbox6Database
 from pyrekordbox.db6 import tables
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
 from settings import DEFAULT_SETTINGS, save_settings
 
@@ -27,7 +28,7 @@ class LibraryFixture:
         self.db_dir.mkdir()
         self.is_rekordbox_running = False
         self.events: list[tuple[str, dict]] = []
-        self._engine = create_engine(f"sqlite:///{self.db_dir / 'master.db'}")
+        self._engine = create_engine(f"sqlite:///{self.db_dir / 'master.db'}", poolclass=NullPool)
         # Die echte Datenbank erlaubt NULL, die Modelle von pyrekordbox deklarieren das aber nicht.
         for table in tables.Base.metadata.tables.values():
             for column in table.columns:

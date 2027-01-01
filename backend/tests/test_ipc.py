@@ -105,6 +105,7 @@ def test_scan_returns_track_without_rekordbox_entry(library_fixture):
         "track_name": "a.mp3", "track_path": str(track), "found_in_rekordbox": False,
         "detected_genre": None, "suggestion": None, "duplicates": [], "content_id": None,
         "title": "a", "artist": None, "album": None, "bpm": None, "key": None, "duration": None, "artwork_path": None,
+        "bitrate": None, "is_low_quality": False,
     }
 
 

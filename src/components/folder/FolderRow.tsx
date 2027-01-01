@@ -1,22 +1,27 @@
-import { useState } from "react";
+import { useState, type DragEvent } from "react";
 import { Pause, Play, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Cover } from "@/components/Cover";
 import { GenreMenu } from "@/components/inbox/TrackRow";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { currentValues, withoutBlanks, withTitle, type Draft } from "@/lib/drafts";
-import { displayTitle } from "@/lib/tracks";
+import { displayTitle, qualityLabel } from "@/lib/tracks";
 import type { FolderTrack } from "@/types/dj-api";
 
 /** Muss für Kopfzeile und Zeilen gleich sein. */
 export const FOLDER_COLUMNS =
-  "grid grid-cols-[2.5rem_minmax(0,5fr)_minmax(0,3fr)_minmax(0,5fr)_7.5rem_1.5rem] items-center gap-2 px-3";
+  "grid grid-cols-[1rem_2.5rem_minmax(0,5fr)_minmax(0,3fr)_minmax(0,5fr)_4.25rem_7rem_1.5rem] items-center gap-2 px-3";
+
+const FIELD =
+  "flex min-w-0 items-center rounded-md px-2 hover:bg-input/40 focus-within:bg-input/60 focus-within:ring-1 focus-within:ring-ring";
 
 function TextCell({
   label,
   value,
   savedValue,
   suffix,
+  hint,
   isDisabled,
   onChange,
   onBlur,
@@ -25,6 +30,7 @@ function TextCell({
   value: string;
   savedValue: string;
   suffix?: string;
+  hint?: string;
   isDisabled: boolean;
   onChange: (value: string) => void;
   onBlur: () => void;
@@ -34,21 +40,24 @@ function TextCell({
     <div
       role="gridcell"
       title={isChanged ? `Bisher: ${savedValue || "leer"}` : value}
-      className="flex h-8 min-w-0 items-center rounded-md px-2 hover:bg-input/40 focus-within:bg-input/60 focus-within:ring-1 focus-within:ring-ring"
+      className="min-w-0"
     >
-      <input
-        value={value}
-        aria-label={label}
-        disabled={isDisabled}
-        spellCheck={false}
-        onChange={(event) => onChange(event.target.value)}
-        onBlur={onBlur}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") event.currentTarget.blur();
-        }}
-        className={cn("min-w-0 grow truncate bg-transparent outline-none", isChanged && "text-primary")}
-      />
-      {suffix && <span className="shrink-0 text-xs text-muted-foreground">{suffix}</span>}
+      <div className={cn(FIELD, hint ? "h-6" : "h-8")}>
+        <input
+          value={value}
+          aria-label={label}
+          disabled={isDisabled}
+          spellCheck={false}
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={onBlur}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+          className={cn("min-w-0 grow truncate bg-transparent outline-none", isChanged && "text-primary")}
+        />
+        {suffix && <span className="shrink-0 text-xs text-muted-foreground">{suffix}</span>}
+      </div>
+      {hint && <p className="truncate px-2 text-xs leading-4 text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -57,8 +66,13 @@ export function FolderRow({
   track,
   draft,
   knownGenres,
+  folder,
+  isPicked,
   isPlaying,
   isDisabled,
+  onPick,
+  onDragStart,
+  onGenreChange,
   onChange,
   onActivate,
   onTogglePlay,
@@ -66,8 +80,14 @@ export function FolderRow({
   track: FolderTrack;
   draft: Draft | undefined;
   knownGenres: string[];
+  /** Unterordner, in dem die Datei liegt. Leer, wenn sie direkt im geöffneten Ordner liegt. */
+  folder: string;
+  isPicked: boolean;
   isPlaying: boolean;
   isDisabled: boolean;
+  onPick: (isPicked: boolean, isRange: boolean) => void;
+  onDragStart: (event: DragEvent) => void;
+  onGenreChange: (genre: string | null) => void;
   onChange: (draft: Draft) => void;
   onActivate: () => void;
   onTogglePlay: () => void;
@@ -102,12 +122,26 @@ export function FolderRow({
       className={cn(
         FOLDER_COLUMNS,
         "group h-14 rounded-lg [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto] focus-within:bg-accent hover:bg-accent/40 focus-within:hover:bg-accent",
+        isPicked && "bg-accent hover:bg-accent",
       )}
     >
+      <div role="gridcell" className="flex">
+        <Checkbox
+          checked={isPicked}
+          disabled={isDisabled}
+          aria-label={`${title} auswählen`}
+          onClick={(event) => {
+            event.preventDefault();
+            onPick(!isPicked, event.shiftKey);
+          }}
+        />
+      </div>
       <div role="gridcell">
         <button
           type="button"
           onClick={onTogglePlay}
+          draggable={!isDisabled}
+          onDragStart={onDragStart}
           aria-label={`${title} ${isPlaying ? "pausieren" : "abspielen"}`}
           className="relative block size-10 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -142,15 +176,26 @@ export function FolderRow({
         value={values.fileStem}
         savedValue={saved.fileStem}
         suffix={track.track_name.slice(track.file_stem.length)}
+        hint={folder}
         onChange={(fileStem) => onChange({ ...values, fileStem })}
       />
+      <div
+        role="gridcell"
+        title={track.is_low_quality ? "Niedrige Bitrate, auf großen Anlagen hörbar" : undefined}
+        className={cn(
+          "whitespace-nowrap text-xs tabular-nums text-muted-foreground",
+          track.is_low_quality && "text-warning",
+        )}
+      >
+        {qualityLabel(track)}
+      </div>
       <div role="gridcell" className="min-w-0">
         {isMenuOpen ? (
           <GenreMenu
             knownGenres={knownGenres}
             hotkeys={[]}
             canClear={values.genre !== null}
-            onChange={(genre) => onChange({ ...values, genre: genre === track.detected_genre ? null : genre })}
+            onChange={onGenreChange}
             onClose={() => setIsMenuOpen(false)}
           >
             {genreButton}
