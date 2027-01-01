@@ -100,9 +100,24 @@ export function hotkeyGenres(settings: Settings): (string | null)[] {
   return configured.map((genre) => (settings.known_genres.includes(genre) ? genre : null));
 }
 
+/** "320 kbps", bei verlustfreien Dateien das Format */
+export function qualityLabel(track: Track) {
+  if (track.bitrate) return `${track.bitrate} kbps`;
+  return track.track_name.split(".").at(-1)?.toUpperCase() ?? "";
+}
+
 /** Name des Ordners, in dem eine Datei liegt */
 export function folderName(path: string) {
   return path.split(/[\\/]/).at(-2) ?? "";
+}
+
+export function isInside(path: string, folder: string) {
+  const directory = folder.replace(/[\\/]$/, "");
+  return path.startsWith(directory) && /[\\/]/.test(path.charAt(directory.length));
+}
+
+export function parentFolder(path: string) {
+  return path.replace(/[\\/][^\\/]*$/, "");
 }
 
 export function fileName(path: string) {

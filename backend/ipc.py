@@ -9,6 +9,7 @@ from typing import Iterator
 import db
 import folder_edit
 import insights
+import library_check
 import sorter
 from history import KIND_EDIT, History, undo_last_run
 from library import RekordboxLibrary
@@ -38,6 +39,8 @@ def _rekordbox_db() -> Iterator[object]:
         yield rb_db
     finally:
         rb_db.close()
+        # Eine übrig gebliebene Verbindung könnte sonst später die WAL-Datei eines neueren Stands löschen.
+        rb_db.engine.dispose()
 
 
 def _history(deps: dict) -> History:
@@ -49,8 +52,12 @@ def _ensure_rekordbox_closed() -> None:
         raise IpcError("rekordbox läuft noch. Bitte beende rekordbox und versuche es erneut.")
 
 
+def _backup_root(deps: dict) -> Path:
+    return deps["settings_path"].parent / "backups"
+
+
 def _backup(rb_db, deps: dict) -> None:
-    db.backup_db(Path(rb_db.db_directory), deps["settings_path"].parent / "backups")
+    db.backup_db(Path(rb_db.db_directory), _backup_root(deps))
 
 
 def _cmd_scan(params: dict, deps: dict) -> dict:
@@ -135,7 +142,15 @@ def _cmd_execute(params: dict, deps: dict) -> dict:
 
 def _cmd_list_folders(params: dict, deps: dict) -> dict:
     settings = load_settings(deps["settings_path"])
-    return {"folders": folder_edit.list_folders(Path(settings["dj_root"]), Path(settings["neu_dir"]))}
+    dj_root, neu_dir = Path(settings["dj_root"]), Path(settings["neu_dir"])
+    return {
+        "folders": folder_edit.list_folders(dj_root, neu_dir),
+        "root": {
+            "path": str(dj_root),
+            "name": dj_root.name,
+            "track_count": len(folder_edit.list_folder_tracks(dj_root, neu_dir)),
+        },
+    }
 
 
 def _cmd_scan_folder(params: dict, deps: dict) -> dict:
@@ -150,21 +165,79 @@ def _cmd_scan_folder(params: dict, deps: dict) -> dict:
         lookup = db.build_content_lookup(rb_db)
         suggestions = folder_edit.suggest_names(tracks, lookup)
         return {"tracks": [
-            _folder_track(track, lookup.get(str(track.resolve())), known_genres, rb_db, suggestions[track])
+            {
+                **_export_track(track, lookup.get(str(track.resolve())), known_genres, rb_db),
+                "file_stem": track.stem,
+                "suggested_names": suggestions[track],
+            }
             for track in tracks
         ]}
 
 
-def _folder_track(track: Path, content, known_genres: set[str], rb_db, suggested_names: dict) -> dict:
+def _export_track(track: Path, content, known_genres: set[str], rb_db) -> dict:
     return {
         "track_name": track.name,
         "track_path": str(track),
-        "file_stem": track.stem,
         "found_in_rekordbox": content is not None,
         "detected_genre": sorter.genre_from_content(content, known_genres) if content else None,
-        "suggested_names": suggested_names,
         **insights.track_metadata(track, content, rb_db.share_directory, is_cleaning=False),
     }
+
+
+def _cmd_check_library(params: dict, deps: dict) -> dict:
+    settings = load_settings(deps["settings_path"])
+    dj_root, neu_dir = Path(settings["dj_root"]), Path(settings["neu_dir"])
+    known_genres = set(settings["known_genres"])
+    tracks = folder_edit.list_folder_tracks(dj_root, neu_dir)
+
+    with _rekordbox_db() as rb_db:
+        lookup = db.build_content_lookup(rb_db)
+
+        def content_of(track: Path):
+            return lookup.get(str(track.resolve()))
+
+        def export(track: Path) -> dict:
+            return _export_track(track, content_of(track), known_genres, rb_db)
+
+        duplicates = library_check.find_duplicate_groups(
+            tracks, lookup, insights.load_duplicate_index(rb_db, dj_root, neu_dir),
+        )
+        exported = [export(track) for track in tracks]
+        return {
+            "track_count": len(tracks),
+            "duplicates": [[export(track) for track in group] for group in duplicates],
+            "misplaced": [
+                export(track) for track in tracks
+                if library_check.is_misplaced(track, content_of(track), known_genres, dj_root)
+            ],
+            "missing": [
+                {
+                    "content_id": content.ID, "title": content.Title or None,
+                    "artist": content.ArtistName or None, "track_path": content.FolderPath,
+                }
+                for content in rb_db.get_content() if library_check.is_missing(content)
+            ],
+            "not_imported": [track for track in exported if not track["found_in_rekordbox"]],
+            "low_quality": [track for track in exported if track["is_low_quality"]],
+        }
+
+
+def _cmd_list_backups(params: dict, deps: dict) -> dict:
+    return {"backups": db.list_backups(_backup_root(deps))}
+
+
+def _cmd_restore_backup(params: dict, deps: dict) -> dict:
+    _ensure_rekordbox_closed()
+    backup_root = _backup_root(deps)
+    if params["id"] not in {backup["id"] for backup in db.list_backups(backup_root)}:
+        raise IpcError("Dieses Backup gibt es nicht mehr.")
+    backup_dir = backup_root / params["id"]
+    with _rekordbox_db() as rb_db:
+        db_directory = Path(rb_db.db_directory)
+        # So lässt sich auch das Zurückspielen wieder zurücknehmen.
+        db.backup_db(db_directory, backup_root, kept=backup_dir)
+    db.restore_db(backup_dir, db_directory)
+    return {"restored": True}
 
 
 def _cmd_edit_tracks(params: dict, deps: dict) -> dict:
@@ -225,6 +298,9 @@ _HANDLERS = {
     "list_folders": _cmd_list_folders,
     "scan_folder": _cmd_scan_folder,
     "edit_tracks": _cmd_edit_tracks,
+    "check_library": _cmd_check_library,
+    "list_backups": _cmd_list_backups,
+    "restore_backup": _cmd_restore_backup,
     "undo": _cmd_undo,
     "get_history": _cmd_get_history,
     "get_status": _cmd_get_status,

@@ -32,6 +32,10 @@ function registerIpcHandlers(sidecar, folderWatcher) {
       genre: edit.genre,
     })),
   }, WRITE_TIMEOUT_MS));
+  ipcMain.handle('dj:check-library', () => sidecar.send('check_library', {}, WRITE_TIMEOUT_MS));
+  ipcMain.handle('dj:list-backups', () => sidecar.send('list_backups'));
+  ipcMain.handle('dj:restore-backup', (_e, id) => sidecar.send('restore_backup', { id }, WRITE_TIMEOUT_MS));
+  ipcMain.handle('dj:show-file', (_e, file) => shell.showItemInFolder(file));
   ipcMain.handle('dj:undo', () => sidecar.send('undo', {}, WRITE_TIMEOUT_MS));
   ipcMain.handle('dj:get-history', () => sidecar.send('get_history'));
   ipcMain.handle('dj:get-status', () => sidecar.send('get_status'));

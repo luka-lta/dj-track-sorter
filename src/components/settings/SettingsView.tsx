@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ViewHeader } from "@/components/ViewHeader";
+import { BackupList } from "@/components/settings/BackupList";
 import {
   Field,
   FolderField,
@@ -31,12 +32,16 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function SettingsView({
   settings,
+  isRekordboxRunning,
   onChange,
   onSyncGenres,
+  onRestoreBackup,
 }: {
   settings: Settings;
+  isRekordboxRunning: boolean;
   onChange: SettingsChange;
   onSyncGenres: () => void;
+  onRestoreBackup: (id: string) => Promise<unknown>;
 }) {
   return (
     <>
@@ -88,6 +93,10 @@ export function SettingsView({
                 Neu laden
               </Button>
             </Field>
+          </Section>
+
+          <Section title="Backups">
+            <BackupList isRekordboxRunning={isRekordboxRunning} onRestore={onRestoreBackup} />
           </Section>
 
           <Section title="Tasten für Genres">

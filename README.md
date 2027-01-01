@@ -22,6 +22,10 @@ Die Genres stammen aus der MyTag-Kategorie `Genre` in rekordbox.
   `Titel (Extended Mix).mp3`, Interpret und Titel landen in rekordbox und in den Metadaten der Datei
 - **Bibliothek**: Bereits sortierte oder beliebige andere Ordner einlesen und Titel, Interpret, Dateiname und
   Genre direkt in der Liste ändern, auf Wunsch mit aufgeräumten Namen als Vorschlag
+- **Mehrere Tracks zugleich**: In der Bibliothek Tracks anhaken und das Genre per Taste, Menü oder Ziehen setzen
+- **Suche über alle Ordner** in der Bibliothek
+- **Prüfen**: Findet Duplikate, Tracks im falschen Ordner, fehlende Dateien, nicht importierte Tracks und
+  niedrige Bitraten. Verändert dabei nichts
 - **Verlauf**: Die letzten 20 Durchgänge lassen sich nacheinander zurücknehmen
 - **Probelauf** in den Einstellungen simuliert Einsortieren und Bearbeiten, ohne etwas zu ändern
 
@@ -46,7 +50,10 @@ Vor jedem Lauf wird die rekordbox-Datenbank gesichert. Die letzten 10 Backups li
 - macOS: `~/Library/Application Support/dj-track-sorter/backups`
 - Windows: `%APPDATA%\dj-track-sorter\backups`
 
-Zum Wiederherstellen rekordbox beenden, im rekordbox-Datenordner `master.db-wal` und `master.db-shm` löschen
+Zum Wiederherstellen rekordbox beenden und in den Einstellungen unter „Backups“ auf „Zurückspielen“ klicken. Der
+aktuelle Stand wird vorher ebenfalls gesichert.
+
+Von Hand geht es auch: rekordbox beenden, im rekordbox-Datenordner `master.db-wal` und `master.db-shm` löschen
 und alle Dateien aus dem Backup-Ordner dorthin kopieren. Verschobene Audiodateien sind nicht Teil des Backups.
 
 ## Entwicklung

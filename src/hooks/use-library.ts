@@ -89,16 +89,20 @@ export function useLibrary() {
   }
 
   /** Führt einen schreibenden Lauf aus und scannt danach neu. */
-  async function run(action: () => Promise<{ results: ExecuteResult[] }>) {
+  async function run<T>(action: () => Promise<T>): Promise<T> {
     isBusyRef.current = true;
     setIsBusy(true);
     try {
-      return (await action()).results;
+      return await action();
     } finally {
       isBusyRef.current = false;
       setIsBusy(false);
       refresh();
     }
+  }
+
+  async function runTracks(action: () => Promise<{ results: ExecuteResult[] }>) {
+    return (await run(action)).results;
   }
 
   return {
@@ -116,9 +120,10 @@ export function useLibrary() {
     setChoices,
     setHeld,
     execute: (selectedTracks: string[]) =>
-      run(() => window.djApi.execute({ genreChoices: choices, selectedTracks })),
-    editTracks: (edits: TrackEdit[]) => run(() => window.djApi.editTracks(edits)),
-    undo: () => run(() => window.djApi.undo()),
+      runTracks(() => window.djApi.execute({ genreChoices: choices, selectedTracks })),
+    editTracks: (edits: TrackEdit[]) => runTracks(() => window.djApi.editTracks(edits)),
+    undo: () => runTracks(() => window.djApi.undo()),
+    restoreBackup: (id: string) => run(() => window.djApi.restoreBackup(id)),
   };
 }
 

@@ -44,6 +44,9 @@ export interface Track {
   /** Länge in Sekunden */
   duration: number | null;
   artwork_path: string | null;
+  /** In kbit/s, null bei verlustfreien und unlesbaren Dateien */
+  bitrate: number | null;
+  is_low_quality: boolean;
 }
 
 export interface ScanTrack extends Track {
@@ -63,6 +66,28 @@ export interface Folder {
   path: string;
   name: string;
   track_count: number;
+}
+
+/** Eintrag in rekordbox, dessen Datei fehlt */
+export interface MissingTrack {
+  content_id: string;
+  title: string | null;
+  artist: string | null;
+  track_path: string;
+}
+
+export interface LibraryCheck {
+  track_count: number;
+  duplicates: Track[][];
+  misplaced: Track[];
+  missing: MissingTrack[];
+  not_imported: Track[];
+  low_quality: Track[];
+}
+
+export interface Backup {
+  id: string;
+  date: string;
 }
 
 export interface TrackEdit {
@@ -120,9 +145,14 @@ export interface DjApi {
   scan(): Promise<ScanResult>;
   plan(params: PlanParams): Promise<{ plan: PlanItem[] }>;
   execute(params: PlanParams): Promise<{ results: ExecuteResult[] }>;
-  listFolders(): Promise<{ folders: Folder[] }>;
+  listFolders(): Promise<{ folders: Folder[]; root: Folder }>;
   scanFolder(folder: string): Promise<{ tracks: FolderTrack[] }>;
   editTracks(edits: TrackEdit[]): Promise<{ results: ExecuteResult[] }>;
+  checkLibrary(): Promise<LibraryCheck>;
+  listBackups(): Promise<{ backups: Backup[] }>;
+  restoreBackup(id: string): Promise<{ restored: boolean }>;
+  /** Zeigt die Datei im Finder oder Explorer */
+  showFile(path: string): Promise<void>;
   undo(): Promise<{ results: ExecuteResult[] }>;
   /** Höhen von 0 bis 31 oder null, wenn rekordbox den Track nicht analysiert hat */
   getWaveform(contentId: string): Promise<{ waveform: number[] | null }>;
