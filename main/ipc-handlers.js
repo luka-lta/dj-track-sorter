@@ -1,5 +1,6 @@
 // main/ipc-handlers.js
 const { app, ipcMain, dialog, shell } = require('electron');
+const { addCovers, findCover } = require('./cover-search');
 
 /** Zeitlimit für Läufe, die viele Dateien verschieben können (10 Minuten). */
 const WRITE_TIMEOUT_MS = 10 * 60 * 1000;
@@ -33,6 +34,9 @@ function registerIpcHandlers(sidecar, folderWatcher) {
     })),
   }, WRITE_TIMEOUT_MS));
   ipcMain.handle('dj:check-library', () => sidecar.send('check_library', {}, WRITE_TIMEOUT_MS));
+  ipcMain.handle('dj:list-missing-covers', () => sidecar.send('list_missing_covers', {}, WRITE_TIMEOUT_MS));
+  ipcMain.handle('dj:find-cover', (_e, track) => findCover(sidecar, track));
+  ipcMain.handle('dj:add-covers', (_e, covers) => addCovers(sidecar, covers, WRITE_TIMEOUT_MS));
   ipcMain.handle('dj:list-backups', () => sidecar.send('list_backups'));
   ipcMain.handle('dj:restore-backup', (_e, id) => sidecar.send('restore_backup', { id }, WRITE_TIMEOUT_MS));
   ipcMain.handle('dj:show-file', (_e, file) => shell.showItemInFolder(file));

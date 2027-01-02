@@ -3,6 +3,7 @@ import { Database, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { Deck } from "@/components/Deck";
 import { CheckView } from "@/components/check/CheckView";
+import { CoverView } from "@/components/check/CoverView";
 import { FolderView } from "@/components/folder/FolderView";
 import { HistoryView } from "@/components/HistoryView";
 import { InboxSkeleton, InboxView } from "@/components/inbox/InboxView";
@@ -198,7 +199,20 @@ export function App() {
             onActiveChange={setActiveTrack}
           />
         )}
-        {phase.name === "ready" && view === "check" && <CheckView player={player} onEdit={editInLibrary} />}
+        {phase.name === "ready" && view === "check" && (
+          <CheckView player={player} onEdit={editInLibrary} onOpenCovers={() => changeView("covers")} />
+        )}
+        {phase.name === "ready" && settings && view === "covers" && (
+          <CoverView
+            isDryRun={settings.dry_run}
+            isRekordboxRunning={isRekordboxRunning === true}
+            onAdd={(covers) => {
+              player.stop();
+              return library.addCovers(covers);
+            }}
+            onBack={() => changeView("check")}
+          />
+        )}
         {phase.name === "ready" && view === "history" && (
           <HistoryView
             isRekordboxRunning={isRekordboxRunning === true}

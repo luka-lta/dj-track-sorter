@@ -93,7 +93,7 @@ def _ends_with_version(segments: list[str], artist: str | None) -> bool:
     if artist is None:
         return False
     first = _letters(segments[0])
-    return not any(_letters(name) in first for name in _split_artists(artist) if _letters(name))
+    return not any(_letters(name) in first for name in split_artists(artist) if _letters(name))
 
 
 def _remove_junk(text: str) -> str:
@@ -128,7 +128,7 @@ def _clean_artist(artist: str | None) -> str | None:
     return ", ".join(dict.fromkeys(name.strip() for name in text.split(",") if name.strip())) or None
 
 
-def _split_artists(artist: str) -> list[str]:
+def split_artists(artist: str) -> list[str]:
     return re.split(r"\s*(?:,|&|\bx\b|\bvs\b|\s-\s)\s*", artist, flags=re.IGNORECASE)
 
 

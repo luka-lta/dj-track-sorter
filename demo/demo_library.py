@@ -66,6 +66,7 @@ def create_library(root: Path) -> Path:
         _write_kick_loop(path, track.bpm)
 
     _add_problems(library)
+    _add_known_tracks(library)
 
     profile = root / "profile"
     settings = json.loads(library.settings_path.read_text())
@@ -84,6 +85,15 @@ def _add_problems(library: LibraryFixture) -> None:
     make_mp3(library.add_track("misplaced", schranz / "Falsch abgelegt.mp3", "Hardtechno", Title="Falsch abgelegt"))
     library.add_track("missing", schranz / "Verschwunden.mp3", "Schranz", Title="Verschwunden").unlink()
     make_mp3(schranz / "Nie importiert.mp3")
+
+
+def _add_known_tracks(library: LibraryFixture) -> None:
+    """Veröffentlichte Titel ohne Cover, damit „Cover ergänzen“ etwas findet. Der Ton ist Stille."""
+    library.add_artist("daft", "Daft Punk")
+    for content_id, title in (("daft1", "Around the World (Extended Mix)"), ("daft2", "One More Time (Demo Remix)")):
+        make_mp3(library.add_track(
+            content_id, library.dj_root / "Hardtechno" / f"{title}.mp3", "Hardtechno", Title=title, ArtistID="daft",
+        ))
 
 
 def _import_track(library: LibraryFixture, content_id: str, track: DemoTrack, path: Path) -> None:

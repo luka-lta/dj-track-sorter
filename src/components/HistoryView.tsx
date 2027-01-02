@@ -16,6 +16,12 @@ import { formatDayAndTime } from "@/lib/dates";
 import { DOT, trackCount } from "@/lib/tracks";
 import type { ExecuteResult, Run } from "@/types/dj-api";
 
+const KIND_LABELS: Record<Run["kind"], string> = {
+  sort: "einsortiert",
+  edit: "bearbeitet",
+  cover: "mit Cover ergänzt",
+};
+
 function genreSummary(run: Run) {
   const counts = new Map<string, number>();
   for (const { genre } of run.tracks) counts.set(genre, (counts.get(genre) ?? 0) + 1);
@@ -32,7 +38,7 @@ function RunEntry({ run, onUndo }: { run: Run; onUndo?: () => void }) {
         <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-90" />
         <div className="min-w-0 grow">
           <p>
-            {trackCount(run.tracks.length)} {run.kind === "edit" ? "bearbeitet" : "einsortiert"}
+            {trackCount(run.tracks.length)} {KIND_LABELS[run.kind]}
             <span className="ml-2 text-muted-foreground">{formatDayAndTime(run.date)}</span>
           </p>
           <p className="truncate text-xs leading-5 text-muted-foreground">{genreSummary(run)}</p>
@@ -134,7 +140,7 @@ export function HistoryView({
             <DialogHeader>
               <DialogTitle>{trackCount(runs[0].tracks.length)} zurücksetzen?</DialogTitle>
               <DialogDescription className="text-pretty">
-                Dateien, Namen, Genre und Pfad werden so wiederhergestellt, wie sie vor diesem Durchgang waren.
+                Dateien, Namen, Cover, Genre und Pfad werden so wiederhergestellt, wie sie vor diesem Durchgang waren.
               </DialogDescription>
             </DialogHeader>
             {isRekordboxRunning && <p className="text-warning">rekordbox läuft noch. Beende es zuerst.</p>}

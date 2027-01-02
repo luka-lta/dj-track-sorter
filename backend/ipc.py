@@ -6,13 +6,16 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+import covers
 import db
 import folder_edit
 import insights
 import library_check
 import sorter
-from history import KIND_EDIT, History, undo_last_run
+from history import KIND_COVER, KIND_EDIT, History, undo_last_run
+from file_tags import has_cover
 from library import RekordboxLibrary
+from naming import TrackNames
 from settings import load_settings, save_settings
 
 
@@ -222,6 +225,65 @@ def _cmd_check_library(params: dict, deps: dict) -> dict:
         }
 
 
+def _cmd_list_missing_covers(params: dict, deps: dict) -> dict:
+    settings = load_settings(deps["settings_path"])
+    known_genres = set(settings["known_genres"])
+    tracks = []
+    with _rekordbox_db() as rb_db:
+        lookup = db.build_content_lookup(rb_db)
+        for track in folder_edit.list_folder_tracks(Path(settings["dj_root"]), Path(settings["neu_dir"])):
+            content = lookup.get(str(track.resolve()))
+            if (content is not None and content.ImagePath) or has_cover(track):
+                continue
+            names = insights.load_clean_names(track, content)
+            tracks.append({
+                **_export_track(track, content, known_genres, rb_db),
+                "title": names.title, "artist": names.artist,
+                # None, wenn für eine sinnvolle Suche der Interpret fehlt
+                "query": covers.to_query(names),
+            })
+    return {"tracks": tracks}
+
+
+def _cmd_match_cover(params: dict, deps: dict) -> dict:
+    return {"match": covers.find_match(TrackNames(params["title"], params["artist"]), params["results"])}
+
+
+def _cmd_add_covers(params: dict, deps: dict) -> dict:
+    items = params["covers"]
+    if load_settings(deps["settings_path"])["dry_run"]:
+        return {"results": [_cover_result(Path(item["track_path"]), "dry_run") for item in items]}
+
+    _ensure_rekordbox_closed()
+    history = _history(deps)
+    run_id = history.start_run()
+    results = []
+    with _rekordbox_db() as rb_db:
+        _backup(rb_db, deps)
+        library = RekordboxLibrary(rb_db)
+        lookup = db.build_content_lookup(rb_db)
+        for done, item in enumerate(items, start=1):
+            track = Path(item["track_path"])
+            content = lookup.get(str(track.resolve()))
+            content_id = content.ID if content is not None else None
+            try:
+                library.add_cover(content, track, covers.Cover.load(item["images"]))
+            except Exception as e:
+                results.append({**_cover_result(track, "failed"), "error": str(e)})
+                continue
+            history.record(run_id, {
+                "track_name": track.name, "content_id": content_id,
+                "source_path": str(track), "target_path": str(track), "added_cover": True,
+            }, KIND_COVER)
+            results.append(_cover_result(track, "moved"))
+            deps["emit"]("progress", {"done": done, "total": len(items)})
+    return {"results": results}
+
+
+def _cover_result(track: Path, status: str) -> dict:
+    return {"track_name": track.name, "track_path": str(track), "status": status}
+
+
 def _cmd_list_backups(params: dict, deps: dict) -> dict:
     return {"backups": db.list_backups(_backup_root(deps))}
 
@@ -299,6 +361,9 @@ _HANDLERS = {
     "scan_folder": _cmd_scan_folder,
     "edit_tracks": _cmd_edit_tracks,
     "check_library": _cmd_check_library,
+    "list_missing_covers": _cmd_list_missing_covers,
+    "match_cover": _cmd_match_cover,
+    "add_covers": _cmd_add_covers,
     "list_backups": _cmd_list_backups,
     "restore_backup": _cmd_restore_backup,
     "undo": _cmd_undo,

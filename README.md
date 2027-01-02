@@ -26,6 +26,8 @@ Die Genres stammen aus der MyTag-Kategorie `Genre` in rekordbox.
 - **Suche über alle Ordner** in der Bibliothek
 - **Prüfen**: Findet Duplikate, Tracks im falschen Ordner, fehlende Dateien, nicht importierte Tracks und
   niedrige Bitraten. Verändert dabei nichts
+- **Cover ergänzen**: Sucht fehlende Cover bei Deezer und trägt sie nach Bestätigung in Datei und rekordbox ein.
+  Dafür gehen Interpret und Titel an Deezer, aber erst, wenn du die Suche startest
 - **Verlauf**: Die letzten 20 Durchgänge lassen sich nacheinander zurücknehmen
 - **Probelauf** in den Einstellungen simuliert Einsortieren und Bearbeiten, ohne etwas zu ändern
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronRight, CircleCheck, FolderSearch, Pause, PencilLine, Play, Unplug } from "lucide-react";
+import { ChevronRight, CircleCheck, FolderSearch, ImagePlus, Pause, PencilLine, Play, Unplug } from "lucide-react";
 import { Message } from "@/components/Message";
 import { ViewHeader } from "@/components/ViewHeader";
 import { Button } from "@/components/ui/button";
@@ -97,7 +97,11 @@ function fileDetail(track: Track) {
 }
 
 /** Zeigt Probleme im Bestand. Verändert selbst nichts. */
-export function CheckView({ player, onEdit }: { player: Player; onEdit: (track: Track) => void }) {
+export function CheckView({ player, onEdit, onOpenCovers }: {
+  player: Player;
+  onEdit: (track: Track) => void;
+  onOpenCovers: () => void;
+}) {
   const [check, setCheck] = useState<LibraryCheck | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -131,6 +135,10 @@ export function CheckView({ player, onEdit }: { player: Player; onEdit: (track: 
         title="Prüfen"
         description={check ? `${trackCount(check.track_count)} geprüft, nichts verändert` : "Bibliothek wird geprüft"}
       >
+        <Button variant="outline" onClick={onOpenCovers}>
+          <ImagePlus />
+          Cover ergänzen
+        </Button>
         <Button variant="outline" disabled={isRunning} onClick={run}>
           Erneut prüfen
         </Button>

@@ -123,6 +123,7 @@ export function useLibrary() {
       runTracks(() => window.djApi.execute({ genreChoices: choices, selectedTracks })),
     editTracks: (edits: TrackEdit[]) => runTracks(() => window.djApi.editTracks(edits)),
     undo: () => runTracks(() => window.djApi.undo()),
+    addCovers: (covers: { trackPath: string; coverId: string }[]) => run(() => window.djApi.addCovers(covers)),
     restoreBackup: (id: string) => run(() => window.djApi.restoreBackup(id)),
   };
 }

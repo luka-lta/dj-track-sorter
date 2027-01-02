@@ -5,8 +5,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import mutagen
-from mutagen.id3 import ID3, TALB, TIT2, TPE1
-from mutagen.mp4 import MP4Tags
+from mutagen.flac import FLAC, Picture
+from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1
+from mutagen.mp4 import MP4Cover, MP4Tags
 
 from naming import TrackNames
 
@@ -18,6 +19,13 @@ MP4_KEYS = {"title": "\xa9nam", "artist": "\xa9ART", "album": "\xa9alb"}
 DEFAULT_ID3_VERSION = 3
 
 ENCODING_UTF8 = 3
+
+ID3_COVER_KEY = "APIC"
+MP4_COVER_KEY = "covr"
+COVER_MIME_TYPE = "image/jpeg"
+
+#: Kennung für das Cover auf der Vorderseite in ID3 und FLAC
+FRONT_COVER = 3
 
 
 @dataclass(frozen=True)
@@ -48,13 +56,61 @@ def write_file_tags(path: Path, names: TrackNames) -> TrackNames | None:
         return previous
     _write(audio.tags, "title", names.title)
     _write(audio.tags, "artist", names.artist)
+    _save(audio, id3_version)
+    return previous
+
+
+def has_cover(path: Path) -> bool:
+    audio = _open(path)
+    if isinstance(audio, FLAC):
+        return bool(audio.pictures)
+    if audio is None or audio.tags is None:
+        return False
+    if isinstance(audio.tags, ID3):
+        return bool(audio.tags.getall(ID3_COVER_KEY))
+    return bool(audio.tags.get(MP4_COVER_KEY))
+
+
+def write_cover(path: Path, jpeg: bytes | None) -> None:
+    """Schreibt das Cover in die Datei. None entfernt es."""
+    audio = _open(path)
+    if audio is None:
+        raise ValueError(f"Datei kann kein Cover aufnehmen: {path.name}")
+    id3_version = _id3_version(audio.tags)
+    if audio.tags is None:
+        audio.add_tags()
+    _set_cover(audio, jpeg)
+    _save(audio, id3_version)
+
+
+def _set_cover(audio: mutagen.FileType, jpeg: bytes | None) -> None:
+    if isinstance(audio, FLAC):
+        audio.clear_pictures()
+        if jpeg:
+            picture = Picture()
+            picture.type, picture.mime, picture.data = FRONT_COVER, COVER_MIME_TYPE, jpeg
+            audio.add_picture(picture)
+        return
+    if isinstance(audio.tags, ID3):
+        audio.tags.delall(ID3_COVER_KEY)
+        if jpeg:
+            # Ohne Beschreibung, da ältere Geräte sie in UTF-8 nicht lesen können.
+            audio.tags.add(APIC(encoding=0, mime=COVER_MIME_TYPE, type=FRONT_COVER, desc="", data=jpeg))
+        return
+    if not isinstance(audio.tags, MP4Tags):
+        raise ValueError("Dateiformat unterstützt kein Cover")
+    audio.tags.pop(MP4_COVER_KEY, None)
+    if jpeg:
+        audio.tags[MP4_COVER_KEY] = [MP4Cover(jpeg, MP4Cover.FORMAT_JPEG)]
+
+
+def _save(audio: mutagen.FileType, id3_version: int) -> None:
     if not isinstance(audio.tags, ID3):
         audio.save()
-        return previous
+        return
     if id3_version == DEFAULT_ID3_VERSION:
         audio.tags.update_to_v23()
     audio.save(v2_version=id3_version)
-    return previous
 
 
 def _open(path: Path) -> mutagen.FileType | None:
